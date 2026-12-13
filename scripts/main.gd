@@ -205,6 +205,15 @@ func _build_menu() -> void:
 	sub.modulate = Color(1, 1, 1, 0.5)
 	box.add_child(sub)
 
+	var lore := preload("res://scripts/lore.gd")
+	var ad := Label.new()
+	ad.text = "%s\n%s" % [lore.AD_TITLE, lore.AD_TEXT]
+	ad.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ad.add_theme_font_size_override("font_size", 12)
+	ad.modulate = Color(0.85, 0.8, 0.6, 0.7)
+	box.add_child(ad)
+
 	_name_edit = LineEdit.new()
 	_name_edit.placeholder_text = "Seu nome"
 	box.add_child(_name_edit)

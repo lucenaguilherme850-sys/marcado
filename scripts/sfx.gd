@@ -249,6 +249,24 @@ static func chase_loop() -> AudioStreamWAV:
 	return _to_wav(data, true)
 
 
+static func telefone() -> AudioStreamWAV:
+	# Telefone antigo tocando ao longe: cinco toques de duas notas, bem abafado.
+	var dur := 6.0
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var cycle := fmod(t, 1.2)
+		var v := 0.0
+		if cycle < 0.8 and t < 5.8:
+			var warble := 1.0 if fmod(cycle, 0.08) < 0.04 else 0.0
+			var f := 480.0 + 160.0 * warble
+			v = (sin(t * TAU * f) + 0.5 * sin(t * TAU * f * 2.0)) * 0.25
+		data[i] = v
+	return _to_wav(data, false)
+
+
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

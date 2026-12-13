@@ -8,7 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6

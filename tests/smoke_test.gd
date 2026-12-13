@@ -193,9 +193,64 @@ func _process(delta: float) -> bool:
 				check(w.captures == 1, "escondido no armário, o monstro não pegou")
 				p._interact()
 				check(not p.is_hidden, "jogador saiu do armário")
-				print("RESULTADO: ", "TUDO OK" if ok else "COM FALHAS")
-				quit(0 if ok else 1)
+				step = 15
+				t = 0.0
 			elif t > 6.0:
 				check(false, "monstro desistir do escondido (estado=%d)" % m.state)
+				quit(1)
+		15:
+			# História: 8 bilhetes, capítulos em ordem de leitura, releitura mantém o capítulo.
+			check(w.note_nodes.size() == w.NOTE_COUNT, "8 bilhetes espalhados pelo prédio")
+			p.global_position = w.note_nodes[5].global_position + Vector3(0, 0, 0)
+			p._aim_closet = -1
+			p._aim_fuse = -1
+			p._aim_note = 5
+			p._interact()
+			check(p.hud.note_open() and p.notes_seen[5] == 0, "ler o 1º bilhete abre o capítulo 1")
+			p._aim_note = 2
+			p._interact()
+			check(p.notes_seen[2] == 1, "2º bilhete lido vira o capítulo 2")
+			p._aim_note = 5
+			p._interact()
+			check(p.notes_seen[5] == 0 and p.notes_seen.size() == 2, "reler não muda o capítulo")
+			p._aim_note = -1
+			p._interact()
+			check(not p.hud.note_open(), "E fecha o bilhete")
+			for i in w.NOTE_COUNT:
+				p._aim_note = i
+				p._interact()
+			check(p.notes_seen.size() == w.NOTE_COUNT, "todos os bilhetes lidos")
+			check(w._phone_in > 0.0, "telefone vai tocar depois do 4º bilhete")
+			# Final bom: todos no elevador, ninguém marcado.
+			w.fuses_taken = [true, true, true, true, true]
+			w.ended = ""
+			w.round_running = true
+			w.monster.marked_peer = 0
+			w.monster.state = 0
+			step = 16
+			t = 0.0
+		16:
+			for q in w.players_root.get_children():
+				q.global_position = w.cell_to_world(w._exit_cells[0]) + Vector3(0, 0.1, 0)
+			if w.ended != "":
+				check(w.ended == "win", "final bom: elevador sem marcado = win (veio %s)" % w.ended)
+				w.ended = ""
+				w.round_running = true
+				w.monster.marked_peer = 1
+				w.monster.state = 0
+				step = 17
+				t = 0.0
+			elif t > 4.0:
+				check(false, "final bom não aconteceu")
+				quit(1)
+		17:
+			for q in w.players_root.get_children():
+				q.global_position = w.cell_to_world(w._exit_cells[0]) + Vector3(0, 0.1, 0)
+			if w.ended != "":
+				check(w.ended == "bad", "final ruim: entrar marcado = bad (veio %s)" % w.ended)
+				print("RESULTADO: ", "TUDO OK" if ok else "COM FALHAS")
+				quit(0 if ok else 1)
+			elif t > 4.0:
+				check(false, "final ruim não aconteceu")
 				quit(1)
 	return false

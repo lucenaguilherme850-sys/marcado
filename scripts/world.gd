@@ -45,6 +45,8 @@ const MONSTER_START_CELL := Vector2i(40, 7)
 const PLAYER_SCRIPT := preload("res://scripts/player.gd")
 const MONSTER_SCRIPT := preload("res://scripts/monster.gd")
 const SFX := preload("res://scripts/sfx.gd")
+const LORE := preload("res://scripts/lore.gd")
+const NOTE_COUNT := 8
 
 var players_root: Node3D
 var spawner: MultiplayerSpawner
@@ -72,6 +74,10 @@ var _flicker_lights: Array[OmniLight3D] = []
 var _elevator_mat: StandardMaterial3D
 var _elevator_label: Label3D
 var _win_check := 0.0
+var note_nodes: Array[Node3D] = [] # bilhetes espalhados pelo prédio
+var scratch_closets: Array[int] = [] # armários com riscos de dias na madeira
+var _phone_in := -1.0
+var _phone_player: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
 var _mat_wall := _dirty_mat(Color(0.46, 0.44, 0.38), 0.55, 3.0)
@@ -104,6 +110,7 @@ func _init() -> void:
 	_build_environment()
 	_build_level()
 	_build_nav()
+	_build_notes()
 
 	for i in FUSE_COUNT:
 		fuse_nodes.append(_make_fuse(i))
@@ -120,6 +127,106 @@ func _init() -> void:
 	amb.volume_db = -12.0
 	amb.autoplay = true
 	add_child(amb)
+
+
+# --- Bilhetes da história ---
+
+func _build_notes() -> void:
+	# Escolhe 8 paredes bem espalhadas (sempre as mesmas, em todos os computadores).
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	var order := range(cling_spots.size())
+	for i in range(order.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	var picked: Array[Vector3] = []
+	for min_dist in [16.0, 11.0, 7.0, 3.0]:
+		for idx in order:
+			if note_nodes.size() >= NOTE_COUNT:
+				break
+			var spot: Dictionary = cling_spots[idx]
+			var ok := true
+			for q in picked:
+				if q.distance_to(spot.stand) < min_dist:
+					ok = false
+					break
+			if ok:
+				picked.append(spot.stand)
+				note_nodes.append(_make_note(note_nodes.size(), spot))
+	# Alguns armários têm riscos na madeira (a pista dos dias contados).
+	for k in [3, 11, 19]:
+		if k < closets.size():
+			scratch_closets.append(k)
+
+
+func _make_note(i: int, spot: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Note%d" % i
+	n.set_meta("note_index", i)
+	var normal: Vector3 = spot.normal
+	n.position = spot.pos + normal * 0.03 + Vector3(0, 1.3 - spot.pos.y, 0)
+	n.basis = Basis.looking_at(-normal, Vector3.UP)
+	add_child(n)
+	n.rotate_object_local(Vector3(0, 0, 1), randf_range(-0.12, 0.12))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.6, 0.55, 0.4)
+	mat.emission_enabled = true
+	mat.emission = Color(0.12, 0.1, 0.06)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.34, 0.44)
+	mesh.mesh = quad
+	mesh.material_override = mat
+	n.add_child(mesh)
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("note_index", i)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.5, 0.6, 0.3)
+	cs.shape = box
+	cs.position = Vector3(0, 0, 0.12)
+	area.add_child(cs)
+	n.add_child(area)
+	return n
+
+
+## Chamado pelo jogador local ao ler um bilhete: o 4º dispara um telefone tocando.
+func on_note_read(total_read: int) -> void:
+	if total_read == 4 and _phone_in < 0.0:
+		_phone_in = 12.0
+
+
+func _update_phone(delta: float, me: Node3D) -> void:
+	if _phone_in < 0.0 or me == null:
+		return
+	_phone_in -= delta
+	if _phone_in > 0.0:
+		return
+	_phone_in = -1.0
+	# Toca dentro da parede do bilhete não lido mais próximo (ou de qualquer um).
+	var best: Node3D = null
+	for n in note_nodes:
+		if me.notes_seen.has(int(n.get_meta("note_index"))):
+			continue
+		if best == null or n.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position):
+			best = n
+	if best == null:
+		return
+	if _phone_player == null:
+		_phone_player = AudioStreamPlayer3D.new()
+		_phone_player.stream = SFX.get_sound("telefone")
+		_phone_player.bus = "Mundo"
+		_phone_player.unit_size = 6.0
+		_phone_player.max_distance = 40.0
+		add_child(_phone_player)
+	_phone_player.global_position = best.global_position
+	_phone_player.play()
+	me.show_message("Um telefone toca dentro da parede...", 3.0)
 
 
 # --- Mapa ---
@@ -464,13 +571,15 @@ func open_gate() -> void:
 
 func _process(delta: float) -> void:
 	_update_lights()
+	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
 	if round_running and ended == "" and _is_host():
 		_win_check -= delta
 		if _win_check <= 0.0:
 			_win_check = 0.5
 			if fuses_taken.count(true) == FUSE_COUNT and _all_in_elevator():
-				_finish("win")
+				# Quem entra marcado leva o monstro junto para fora do prédio.
+				_finish("bad" if monster.marked_peer != 0 else "win")
 
 
 func start_round() -> void:
@@ -533,7 +642,7 @@ func _is_host() -> bool:
 
 func _update_elevator(open: bool) -> void:
 	_elevator_mat.albedo_color = Color(0.3, 0.7, 0.35) if open else Color(0.55, 0.5, 0.25)
-	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS" if open else "ELEVADOR DE CARGA\nsem energia"
+	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS\n(sem ninguém marcado)" if open else "ELEVADOR DE CARGA\nsem energia"
 
 
 # --- Rede: estado, fusíveis e olhares ---
@@ -579,7 +688,7 @@ func request_fuse(index: int) -> void:
 	var found: int = fuses_taken.count(true)
 	_announce.rpc("%s achou um fusível (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), found, FUSE_COUNT])
 	if found == FUSE_COUNT:
-		_announce.rpc("Todos os fusíveis! Corram para o elevador (lado direito do prédio).")
+		_announce.rpc("Todos os fusíveis! Corram para o elevador (lado direito). Quem estiver marcado não pode entrar: passem a marca ou despistem ele antes.")
 
 
 @rpc("authority", "call_local", "reliable")

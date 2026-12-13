@@ -66,6 +66,9 @@ var _last_look_kind := -1
 var _shake := 0.0
 var _aim_fuse := -1
 var _aim_closet := -1
+var _aim_note := -1
+var notes_seen: Dictionary = {} # bilhete -> capítulo da história (ordem em que EU li)
+var _scratch_told := false
 var _closet := -1
 var _crouch_toggled := false
 var _sprint_toggled := false
@@ -232,13 +235,34 @@ func _interact() -> void:
 		velocity = Vector3.ZERO
 		_closet = -1
 		return
-	if _aim_fuse >= 0:
+	if _aim_note >= 0:
+		_read_note(w, _aim_note)
+	elif hud and hud.note_open():
+		hud.hide_note()
+	elif _aim_fuse >= 0:
 		w.request_fuse.rpc_id(1, _aim_fuse)
 	elif _aim_closet >= 0:
 		_closet = _aim_closet
+		if _closet in w.scratch_closets and not _scratch_told:
+			_scratch_told = true
+			show_message(w.LORE.SCRATCH_TEXT, 6.0)
 		is_hidden = true
 		global_position = w.closets[_closet].pos
 		velocity = Vector3.ZERO
+
+
+## Lê um bilhete: o capítulo depende de quantos eu já li, então a história aparece em ordem.
+func _read_note(w: Node, index: int) -> void:
+	if not notes_seen.has(index):
+		notes_seen[index] = notes_seen.size()
+	var names: Array = Net.players.values()
+	var who := "alguém"
+	if names.size() > 0:
+		who = str(names[randi() % names.size()])
+	hud.show_note(w.LORE.note_text(int(notes_seen[index]), who))
+	w.on_note_read(notes_seen.size())
+	if notes_seen.size() == w.NOTE_COUNT:
+		show_message(w.LORE.ALL_READ, 5.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -406,6 +430,7 @@ func _look_kind() -> int:
 func _update_aim() -> void:
 	_aim_fuse = -1
 	_aim_closet = -1
+	_aim_note = -1
 	var key := Settings.bind_text("interact")
 	if is_hidden:
 		if hud:
@@ -423,10 +448,14 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("note_index"):
+		_aim_note = hit.collider.get_meta("note_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_fuse >= 0:
+		if _aim_note >= 0:
+			hud.set_prompt("%s  ler bilhete" % key)
+		elif _aim_fuse >= 0:
 			hud.set_prompt("%s  pegar fusível" % key)
 		elif _aim_closet >= 0:
 			hud.set_prompt("%s  esconder no armário" % key)
@@ -495,10 +524,14 @@ func on_round_state(found: int, caps: int, max_caps: int, end_result: String) ->
 		return
 	hud.set_fuses(found)
 	hud.set_captures(caps, max_caps)
+	var lore := preload("res://scripts/lore.gd")
+	var again := "\n\nAnfitrião: aperte R para jogar de novo"
 	if end_result == "win":
-		hud.set_center("VOCÊS ESCAPARAM!\nAnfitrião: aperte R para jogar de novo")
+		hud.set_center(lore.END_WIN + again)
+	elif end_result == "bad":
+		hud.set_center(lore.END_BAD + again)
 	elif end_result == "lose":
-		hud.set_center("O MONSTRO PEGOU TODO MUNDO\nAnfitrião: aperte R para jogar de novo")
+		hud.set_center(lore.END_LOSE + again)
 	else:
 		hud.set_center("")
 

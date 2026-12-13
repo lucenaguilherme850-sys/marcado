@@ -21,6 +21,9 @@ var _msg_time := 0.0
 var _marked := false
 var _pulse := 0.0
 var _vig_strength := 0.0
+var _note_panel: PanelContainer
+var _note_label: Label
+var _note_time := 0.0
 
 
 func _ready() -> void:
@@ -222,6 +225,10 @@ func _make_label(parent: Control, preset: int, pos: Vector2, width: float, font:
 
 
 func _process(delta: float) -> void:
+	if _note_time > 0.0:
+		_note_time -= delta
+		if _note_time <= 0.0:
+			hide_note()
 	if _msg_time > 0.0:
 		_msg_time -= delta
 		if _msg_time <= 0.0:
@@ -230,6 +237,39 @@ func _process(delta: float) -> void:
 	var target := (0.75 + 0.25 * sin(_pulse)) if _marked else 0.0
 	_vig_strength = lerpf(_vig_strength, target, delta * 4.0)
 	(_vignette.material as ShaderMaterial).set_shader_parameter("strength", _vig_strength)
+
+
+func show_note(text: String) -> void:
+	if _note_panel == null:
+		_note_panel = PanelContainer.new()
+		_note_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_note_panel.set_anchors_preset(Control.PRESET_CENTER)
+		_note_panel.custom_minimum_size = Vector2(460, 0)
+		_note_panel.position = Vector2(-230, -150)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.78, 0.72, 0.55, 0.95)
+		sb.set_content_margin_all(22)
+		sb.set_corner_radius_all(2)
+		_note_panel.add_theme_stylebox_override("panel", sb)
+		_note_label = Label.new()
+		_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_note_label.add_theme_color_override("font_color", Color(0.12, 0.09, 0.05))
+		_note_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_note_panel.add_child(_note_label)
+		add_child(_note_panel)
+	_note_label.text = text
+	_note_panel.visible = true
+	_note_time = 14.0
+
+
+func hide_note() -> void:
+	if _note_panel:
+		_note_panel.visible = false
+	_note_time = 0.0
+
+
+func note_open() -> bool:
+	return _note_panel != null and _note_panel.visible
 
 
 func set_prompt(text: String) -> void:
