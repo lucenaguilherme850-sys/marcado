@@ -40,6 +40,8 @@ var _light_color := Color(1.0, 0.82, 0.6)
 var _env: Environment
 var _door_counter := 0
 var _warn_cd := 0.0
+var _elev_button_mat: StandardMaterial3D
+var _ready_told := false
 var _elevator_floor_label: Label3D
 var _doors: Array = [] # portas que balançam: {hinge, base, amount, near, cd, pos}
 var _elev_panels: Array[Node3D] = []
@@ -571,6 +573,7 @@ func _build_elevator() -> void:
 	_elev_open = false
 	_elev_center_z = e.z
 	_elev_panels.append(portas)
+	_build_elevator_button(e)
 	_elevator_floor_label = Label3D.new()
 	_elevator_floor_label.text = str(floor_idx + 1)
 	_elevator_floor_label.font_size = 64
@@ -579,6 +582,38 @@ func _build_elevator() -> void:
 	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.05, 0)
 	_elevator_floor_label.rotation.y = -PI / 2.0
 	level.add_child(_elevator_floor_label)
+
+
+## Painel com o botão do próximo andar, ao lado das portas do elevador.
+func _build_elevator_button(e: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = e + Vector3(-CELL / 2.0 - 0.05, 1.2, -1.05)
+	root.rotation.y = -PI / 2.0
+	level.add_child(root)
+	_deco(root, Vector3(0, 0, 0), Vector3(0.34, 0.5, 0.06), _mat(Color(0.12, 0.12, 0.13)))
+	_elev_button_mat = _mat(Color(0.5, 0.15, 0.1))
+	_elev_button_mat.emission_enabled = true
+	_elev_button_mat.emission = Color(0.5, 0.15, 0.1)
+	_elev_button_mat.emission_energy_multiplier = 0.8
+	_deco(root, Vector3(0, 0.05, 0.04), Vector3(0.16, 0.16, 0.05), _elev_button_mat)
+	var txt := Label3D.new()
+	var last := floor_idx >= FLOORS_DATA.FLOORS.size() - 1
+	txt.text = "SAÍDA" if last else "ANDAR %d" % (floor_idx + 2)
+	txt.font_size = 28
+	txt.pixel_size = 0.004
+	txt.position = Vector3(0, -0.17, 0.04)
+	root.add_child(txt)
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("elevator_button", true)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.5, 0.6, 0.5)
+	cs.shape = bs
+	cs.position = Vector3(0, 0, 0.2)
+	area.add_child(cs)
+	root.add_child(area)
 
 
 static func _brick_mat() -> StandardMaterial3D:
@@ -972,8 +1007,29 @@ func _process(delta: float) -> void:
 					if _warn_cd <= 0.0:
 						_warn_cd = 6.0
 						_announce.rpc("O elevador não fecha com alguém marcado! Passem a marca ou despistem o monstro.")
-				else:
-					_begin_ride()
+				elif not _ready_told:
+					_ready_told = true
+					_announce.rpc("Todos dentro! Apertem o botão do elevador (E) para subir.")
+			else:
+				_ready_told = false
+
+
+## Alguém apertou o botão: o anfitrião confere e só então o elevador sobe.
+@rpc("any_peer", "call_local", "reliable")
+func request_ride() -> void:
+	if not _is_host() or ride_active or ended != "" or not round_running:
+		return
+	if floor_idx >= FLOORS_DATA.FLOORS.size() - 1:
+		return
+	if fuses_taken.count(true) != fuse_count:
+		_announce.rpc("O elevador está sem energia. Faltam %ss." % FLOORS_DATA.FLOORS[floor_idx].item)
+	elif not _all_in_elevator():
+		_announce.rpc("Esperem todos entrarem no elevador.")
+	elif monster.marked_peer != 0:
+		_announce.rpc("O elevador não fecha com alguém marcado! Passem a marca ou despistem o monstro.")
+	else:
+		_ready_told = false
+		_begin_ride()
 
 
 func start_round(reset_captures := true) -> void:
@@ -1124,7 +1180,7 @@ func set_elevator_doors(open: bool) -> void:
 func _update_elevator(open: bool) -> void:
 	set_elevator_doors(open)
 	_elevator_mat.albedo_color = Color(0.3, 0.7, 0.35) if open else Color(0.55, 0.5, 0.25)
-	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS\n(sem ninguém marcado)" if open else "ELEVADOR DE CARGA\nsem energia"
+	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS E APERTEM O BOTÃO\n(sem ninguém marcado)" if open else "ELEVADOR DE CARGA\nsem energia"
 
 
 # --- Rede: estado, fusíveis e olhares ---

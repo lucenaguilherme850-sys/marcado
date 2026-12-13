@@ -99,80 +99,116 @@ def to_text(g):
 
 
 def floor2(seed=22):
+    """2º andar: escritório aberto. Um salão grande com divisórias, baias e colunas."""
     rng = random.Random(seed)
     g = blank()
-    # corredores em anel (2 de largura)
-    rect(g, 2, 6, 41, 7)
-    rect(g, 2, 19, 41, 20)
-    rect(g, 2, 6, 3, 20)
-    rect(g, 40, 6, 41, 20)
-    rect(g, 21, 6, 22, 20)
-    rect(g, 42, 12, 42, 14)
+    rect(g, 2, 1, 41, 25)
     elevator(g)
+    rect(g, 42, 12, 42, 14)
     rooms, doors = [], []
-    # fileira de cima (y 1..4), porta em y=5
-    for (x0, x1) in [(2, 9), (11, 19), (24, 31), (33, 39)]:
-        rect(g, x0, 1, x1, 4)
-        xm = (x0 + x1) // 2
-        g[5][xm] = "D"
-        doors.append((xm, 5))
-        rooms.append((x0, 1, x1, 4))
-    # fileira de baixo (y 22..25), porta em y=21
-    for (x0, x1) in [(2, 9), (11, 19), (24, 31), (33, 39)]:
-        rect(g, x0, 22, x1, 25)
-        xm = (x0 + x1) // 2
-        g[21][xm] = "D"
-        doors.append((xm, 21))
-        rooms.append((x0, 22, x1, 25))
-    # blocos do meio: salas de cima (y 9..12) com porta em y=8 e de baixo (y 15..17) com porta em y=18
-    for (x0, x1) in [(5, 12), (14, 19), (24, 31), (34, 38)]:
-        rect(g, x0, 9, x1, 12)
-        xm = (x0 + x1) // 2
-        g[8][xm] = "D"
-        doors.append((xm, 8))
-        rooms.append((x0, 9, x1, 12))
-        rect(g, x0, 14, x1, 17)
-        g[18][xm] = "D"
-        doors.append((xm, 18))
-        rooms.append((x0, 14, x1, 17))
-    # escada lacrada: parede ao lado do corredor da esquerda
+    # divisórias horizontais compridas, com passagens de 2 células em lugares diferentes
+    lines = {5: (8, 20, 32), 9: (14, 26, 37), 17: (6, 18, 29), 21: (11, 24, 35)}
+    for y, gaps in lines.items():
+        for x in range(2, 42):
+            g[y][x] = "#"
+        for gx in gaps:
+            g[y][gx] = "."
+            g[y][gx + 1] = "."
+    # baias: divisórias verticais com uma abertura no meio de cada faixa
+    bands = [(1, 4), (6, 8), (18, 20), (22, 25)]
+    for (y0, y1) in bands:
+        xs = [2, 14, 26, 41] if y0 in (1, 22) else [2, 11, 21, 31, 41]
+        for xd in xs[1:-1]:
+            for y in range(y0, y1 + 1):
+                g[y][xd] = "#"
+            ymid = (y0 + y1) // 2
+            g[ymid][xd] = "D"
+            doors.append((xd, ymid))
+        for a_, b_ in zip(xs[:-1], xs[1:]):
+            rooms.append((a_ + (1 if a_ != 2 else 0), y0, b_ - 1, y1))
+    # átrio central com colunas
+    for x in range(8, 40, 6):
+        g[10][x] = "#"
+        g[16][x] = "#"
+    rooms.append((3, 11, 11, 15))
+    rooms.append((14, 11, 23, 15))
+    rooms.append((26, 11, 38, 15))
     g[7][1] = "T"
-    furnish(g, rng, rooms, doors, crate_rooms={0, 2, 3, 5, 6, 8, 9, 11, 12, 14}, closet_chance=0.75, prop_count=(3, 6))
-    lights(g, [(5, 6), (12, 7), (18, 6), (26, 7), (33, 6), (38, 7), (21, 10), (22, 16), (3, 10), (3, 16), (41, 10), (40, 16), (10, 19), (30, 20)])
+    furnish(g, rng, rooms, doors, crate_rooms=set(range(0, len(rooms), 2)), closet_chance=0.8, prop_count=(2, 4))
+    lights(g, [(5, 3), (20, 3), (33, 3), (6, 7), (16, 7), (28, 7), (9, 12), (20, 13), (32, 13), (9, 19), (24, 19), (33, 23), (8, 23), (20, 23)])
     fix_blocking(g)
     return g
 
 
 def floor3(seed=33):
+    """Último andar: o sótão. Corredores estreitos em labirinto, com becos sem saída."""
     rng = random.Random(seed)
     g = blank()
-    rect(g, 2, 12, 42, 14)  # salão comprido
+    cols, rows = 13, 8
+    node = lambda i, j: (2 + 3 * i, 1 + 3 * j)
+    seen = {(0, 0)}
+    stack = [(0, 0)]
+    links = set()
+
+    def carve(i, j):
+        x, y = node(i, j)
+        rect(g, x, y, x + 1, y + 1)
+
+    carve(0, 0)
+    while stack:
+        i, j = stack[-1]
+        opts = [(i + di, j + dj) for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if 0 <= i + di < cols and 0 <= j + dj < rows and (i + di, j + dj) not in seen]
+        if not opts:
+            stack.pop()
+            continue
+        n = rng.choice(opts)
+        seen.add(n)
+        carve(*n)
+        links.add(((i, j), n))
+        stack.append(n)
+    # liga as passagens
+    def open_link(a, b):
+        (ax, ay), (bx, by) = node(*a), node(*b)
+        rect(g, min(ax, bx), min(ay, by), max(ax, bx) + 1, max(ay, by) + 1)
+    for a, b in links:
+        open_link(a, b)
+    # alguns atalhos (laços) para ninguém ficar preso num beco
+    for _ in range(26):
+        i, j = rng.randrange(cols), rng.randrange(rows)
+        di, dj = rng.choice(((1, 0), (0, 1)))
+        if i + di < cols and j + dj < rows:
+            open_link((i, j), (i + di, j + dj))
+    # um salão no meio: a casa de máquinas
+    rect(g, 14, 10, 25, 16)
+    for x in (16, 19, 22):
+        g[12][x] = "P"
+        g[14][x] = "P"
+    # caminho até o elevador
+    rect(g, 36, 13, 42, 14)
     elevator(g)
-    rooms, doors = [], []
-    cols = [(2, 8), (10, 16), (18, 24), (26, 32), (34, 40)]
-    for (x0, x1) in cols:
-        xm = (x0 + x1) // 2
-        # em cima: sala da frente (y 7..10), porta em y=11; sala dos fundos (y 1..5), porta em y=6
-        rect(g, x0, 7, x1, 10)
-        g[11][xm] = "D"
-        rect(g, x0, 1, x1, 5)
-        g[6][xm] = "D"
-        # embaixo: sala da frente (y 16..19), porta em y=15; sala dos fundos (y 21..25), porta em y=20
-        rect(g, x0, 16, x1, 19)
-        g[15][xm] = "D"
-        rect(g, x0, 21, x1, 25)
-        g[20][xm] = "D"
-        for r, d in (((x0, 7, x1, 10), (xm, 11)), ((x0, 1, x1, 5), (xm, 6)), ((x0, 16, x1, 19), (xm, 15)), ((x0, 21, x1, 25), (xm, 20))):
-            rooms.append(r)
-            doors.append(d)
-    # colunas no salão
-    for x in (7, 14, 21, 28, 35):
-        g[12 if (x // 7) % 2 else 14][x] = "P"
+    rect(g, 42, 12, 42, 14)
     g[13][1] = "T"
-    # fusíveis (mestres) só nos fundos
-    back = {i for i, r in enumerate(rooms) if r[1] in (1, 21)}
-    furnish(g, rng, rooms, doors, crate_rooms=back, closet_chance=0.85, prop_count=(2, 5))
-    lights(g, [(4, 13), (20, 13), (36, 13), (40, 13)])
+    rooms, doors = [], []
+    for j in range(rows):
+        for i in range(cols):
+            x, y = node(i, j)
+            rooms.append((x, y, x + 1, y + 1))
+    rooms.append((14, 10, 25, 16))
+    crate_rooms = set(rng.sample(range(len(rooms) - 1), 24)) | {len(rooms) - 1}
+    # no labirinto, no máximo uma coisa por cruzamento (para não fechar a passagem)
+    for idx, (x0, y0, x1, y1) in enumerate(rooms[:-1]):
+        corner = rng.choice([(x0, y0), (x1, y0), (x0, y1), (x1, y1)])
+        if g[corner[1]][corner[0]] != ".":
+            continue
+        if idx in crate_rooms:
+            g[corner[1]][corner[0]] = "F"
+        elif rng.random() < 0.3:
+            g[corner[1]][corner[0]] = "H"
+        elif rng.random() < 0.3:
+            g[corner[1]][corner[0]] = "P"
+    furnish(g, rng, [rooms[-1]], doors, crate_rooms={0}, closet_chance=0.9, prop_count=(0, 1))
+    lights(g, [(x, y) for (x, y) in [node(i, j) for i in range(0, cols, 3) for j in range(0, rows, 2)]])
     fix_blocking(g)
     return g
 

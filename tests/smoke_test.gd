@@ -244,11 +244,17 @@ func _process(delta: float) -> bool:
 			_all_to_elevator()
 			if t > 2.5:
 				check(w.floor_idx == 0 and not w.ride_active, "elevador não sobe com alguém marcado")
+				w.request_ride()
+				check(w.floor_idx == 0 and not w.ride_active, "botão não sobe com alguém marcado")
 				w.monster.marked_peer = 0
 				step = 17
 				t = 0.0
 		17:
 			_all_to_elevator()
+			if t > 1.5 and not _pressed:
+				_pressed = true
+				check(w.floor_idx == 0, "sem apertar o botão o elevador não sobe sozinho")
+				w.request_ride()
 			if w.floor_idx == 1 and not w.ride_active:
 				check(true, "elevador subiu para o 2º andar")
 				check(w.fuse_count == 4 and w.fuses_taken.count(true) == 0, "2º andar tem 4 disjuntores novos")
@@ -288,6 +294,9 @@ func _process(delta: float) -> bool:
 				check(false, "final ruim não aconteceu")
 				quit(1)
 	return false
+
+
+var _pressed := false
 
 
 func _all_to_elevator() -> void:
