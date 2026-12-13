@@ -503,7 +503,7 @@ func _build_elevator() -> void:
 	_elevator_label.font_size = 48
 	_elevator_label.pixel_size = 0.004
 	_elevator_label.modulate = Color(1, 0.85, 0.4, 0.85)
-	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.4, 0)
+	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.62, 0)
 	_elevator_label.rotation.y = -PI / 2.0
 	level.add_child(_elevator_label)
 	# Portas de metal e indicador de andar.
@@ -522,7 +522,7 @@ func _build_elevator() -> void:
 	_elevator_floor_label.font_size = 64
 	_elevator_floor_label.pixel_size = 0.004
 	_elevator_floor_label.modulate = Color(0.35, 0.9, 0.4, 0.9)
-	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.15, 0)
+	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.05, 0)
 	_elevator_floor_label.rotation.y = -PI / 2.0
 	level.add_child(_elevator_floor_label)
 
