@@ -14,6 +14,7 @@ var _center: Label
 var _captures: Label
 var _vignette: ColorRect
 var _scare: Control
+var _closet_view: Control
 var _msg_time := 0.0
 var _marked := false
 var _pulse := 0.0
@@ -58,7 +59,9 @@ func _ready() -> void:
 
 	# Dica de controles, some depois de alguns segundos.
 	var hint := Label.new()
-	hint.text = "Clique na tela do jogo para controlar\nWASD andar  |  Mouse olhar  |  Shift correr  |  Ctrl ou C agachar  |  F lanterna  |  Esc soltar o mouse"
+	hint.text = "Clique na tela do jogo para controlar\n%s %s %s %s andar  |  %s correr  |  %s agachar  |  %s lanterna  |  %s pegar e esconder  |  Esc configurações" % [
+		Settings.bind_text("move_forward"), Settings.bind_text("move_left"), Settings.bind_text("move_back"), Settings.bind_text("move_right"),
+		Settings.bind_text("sprint"), Settings.bind_text("crouch"), Settings.bind_text("flashlight"), Settings.bind_text("interact")]
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.position = Vector2(-330, -110)
@@ -73,6 +76,7 @@ func _ready() -> void:
 	_debug.position = Vector2(12, -70)
 	_debug.modulate = Color(0.6, 1, 0.6, 0.85)
 	_debug.add_theme_font_size_override("font_size", 13)
+	_debug.visible = false
 	root.add_child(_debug)
 	# Borda vermelha quando você está marcado (shader simples de vinheta).
 	_vignette = ColorRect.new()
@@ -114,6 +118,24 @@ void fragment() {
 		eye.position = Vector2(x * 140 - 75, -80)
 		_scare.add_child(eye)
 	root.add_child(_scare)
+
+	# Visão de dentro do armário: tudo escuro menos uma fresta.
+	_closet_view = Control.new()
+	_closet_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_closet_view.visible = false
+	var slit_top := ColorRect.new()
+	slit_top.color = Color(0.02, 0.015, 0.01)
+	slit_top.anchor_right = 1.0
+	slit_top.anchor_bottom = 0.46
+	_closet_view.add_child(slit_top)
+	var slit_bottom := ColorRect.new()
+	slit_bottom.color = Color(0.02, 0.015, 0.01)
+	slit_bottom.anchor_top = 0.54
+	slit_bottom.anchor_right = 1.0
+	slit_bottom.anchor_bottom = 1.0
+	_closet_view.add_child(slit_bottom)
+	root.add_child(_closet_view)
+	root.move_child(_closet_view, 1)
 
 	_ignore_mouse(root)
 
@@ -190,6 +212,10 @@ func set_center(text: String) -> void:
 
 func set_captures(caps: int, max_caps: int) -> void:
 	_captures.text = "capturas %d/%d" % [caps, max_caps] if caps > 0 else ""
+
+
+func set_hidden(hidden: bool) -> void:
+	_closet_view.visible = hidden
 
 
 func set_marked(marked: bool) -> void:

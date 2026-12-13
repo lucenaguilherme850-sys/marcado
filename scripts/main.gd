@@ -200,7 +200,7 @@ func _build_menu() -> void:
 	box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "protótipo - fase 1 - versão %s" % Net.VERSION
+	sub.text = "protótipo - versão %s" % Net.VERSION
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate = Color(1, 1, 1, 0.5)
 	box.add_child(sub)
@@ -227,6 +227,12 @@ func _build_menu() -> void:
 	_solo_check.text = "Modo teste (começar com menos de 4)"
 	box.add_child(_solo_check)
 
+	var gear := Button.new()
+	gear.text = "Configurações (teclas e mouse)"
+	gear.icon = _gear_icon()
+	gear.pressed.connect(_open_settings)
+	box.add_child(gear)
+
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_status.modulate = Color(1, 0.6, 0.5)
@@ -242,3 +248,27 @@ func _build_lobby_overlay() -> void:
 	_lobby_label.modulate = Color(1, 1, 1, 0.75)
 	_lobby_label.visible = false
 	layer.add_child(_lobby_label)
+
+
+func _open_settings() -> void:
+	if has_node("SettingsMenu"):
+		return
+	var menu: CanvasLayer = preload("res://scripts/settings_menu.gd").new()
+	menu.name = "SettingsMenu"
+	add_child(menu)
+
+
+## Desenha um ícone de engrenagem (sem precisar de arquivo de imagem).
+func _gear_icon() -> ImageTexture:
+	var size := 28
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size, size) / 2.0
+	for y in size:
+		for x in size:
+			var d := Vector2(x + 0.5, y + 0.5) - c
+			var r := d.length()
+			var ang := atan2(d.y, d.x)
+			var outer := 11.0 if fmod(ang + TAU, TAU / 8.0) < TAU / 16.0 else 8.5
+			if r <= outer and r >= 3.5:
+				img.set_pixel(x, y, Color(0.9, 0.9, 0.9))
+	return ImageTexture.create_from_image(img)

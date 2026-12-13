@@ -40,6 +40,7 @@ const BOB_ROLL := 0.012 # inclinação lateral em radianos
 @export var flashlight_on := true
 @export var crouch_amount := 0.0 # 0 em pé, 1 agachado
 @export var is_sprinting := false
+@export var is_hidden := false # dentro de um armário
 
 var stamina := STAMINA_MAX
 var exhausted := false
@@ -62,6 +63,10 @@ var _look_timer := 0.0
 var _last_look_kind := -1
 var _shake := 0.0
 var _aim_fuse := -1
+var _aim_closet := -1
+var _closet := -1
+var _crouch_toggled := false
+var _sprint_toggled := false
 
 
 func _init() -> void:
@@ -125,7 +130,7 @@ func _init() -> void:
 
 	# Sincronização: o dono do boneco envia, os outros recebem.
 	var cfg := SceneReplicationConfig.new()
-	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting"]:
+	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting", ".:is_hidden"]:
 		var path := NodePath(prop)
 		cfg.add_property(path)
 		cfg.property_set_spawn(path, true)
@@ -151,6 +156,8 @@ func _ready() -> void:
 	Net.players_changed.connect(func(): name_tag.text = str(Net.players.get(name.to_int(), "Jogador")))
 	print("[Marcado] boneco ", name, " criado. Eu controlo este? ", mine)
 	_last_pos = global_position
+	camera.fov = Settings.get_value("fov")
+	Settings.changed.connect(func(): camera.fov = Settings.get_value("fov"))
 	if mine:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		hud = preload("res://scripts/hud.gd").new()
@@ -169,18 +176,59 @@ func _input(event: InputEvent) -> void:
 	if not is_multiplayer_authority():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		head_pitch = clamp(head_pitch - event.relative.y * MOUSE_SENS, deg_to_rad(-85), deg_to_rad(85))
-	elif event is InputEventMouseButton and event.pressed:
+		var sens: float = MOUSE_SENS * float(Settings.get_value("sensitivity"))
+		var inv := -1.0 if Settings.get_value("invert_y") else 1.0
+		rotate_y(-event.relative.x * sens)
+		head_pitch = clamp(head_pitch - event.relative.y * sens * inv, deg_to_rad(-85), deg_to_rad(85))
+		return
+	if _settings_open():
+		return
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("release_mouse"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_open_settings()
 	elif event.is_action_pressed("flashlight"):
 		flashlight_on = not flashlight_on
-	elif event.is_action_pressed("interact") and _aim_fuse >= 0:
-		var w := _world()
-		if w:
-			w.request_fuse.rpc_id(1, _aim_fuse)
+	elif event.is_action_pressed("crouch") and Settings.get_value("crouch_toggle"):
+		_crouch_toggled = not _crouch_toggled
+	elif event.is_action_pressed("sprint") and Settings.get_value("sprint_toggle"):
+		_sprint_toggled = not _sprint_toggled
+	elif event.is_action_pressed("interact"):
+		_interact()
+
+
+func _settings_open() -> bool:
+	return hud != null and hud.has_node("SettingsMenu")
+
+
+func _open_settings() -> void:
+	if _settings_open():
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var menu: CanvasLayer = preload("res://scripts/settings_menu.gd").new()
+	menu.name = "SettingsMenu"
+	menu.closed.connect(func(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
+	hud.add_child(menu)
+
+
+func _interact() -> void:
+	var w := _world()
+	if w == null:
+		return
+	if is_hidden:
+		# Sair do armário
+		is_hidden = false
+		global_position = w.closets[_closet].exit
+		velocity = Vector3.ZERO
+		_closet = -1
+		return
+	if _aim_fuse >= 0:
+		w.request_fuse.rpc_id(1, _aim_fuse)
+	elif _aim_closet >= 0:
+		_closet = _aim_closet
+		is_hidden = true
+		global_position = w.closets[_closet].pos
+		velocity = Vector3.ZERO
 
 
 func _physics_process(delta: float) -> void:
@@ -190,6 +238,18 @@ func _physics_process(delta: float) -> void:
 
 
 func _local_movement(delta: float) -> void:
+	if is_hidden:
+		# Dentro do armário: não anda, só olha pela fresta.
+		camera.position = camera.position.lerp(Vector3.ZERO, delta * 8.0)
+		_update_look(delta)
+		_update_aim()
+		if hud:
+			hud.set_stamina(stamina / STAMINA_MAX, exhausted)
+			hud.set_hidden(true)
+		stamina = min(stamina + STAMINA_REGEN * delta, STAMINA_MAX)
+		return
+	if hud:
+		hud.set_hidden(false)
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 
@@ -198,11 +258,18 @@ func _local_movement(delta: float) -> void:
 	var moving := input.length() > 0.1
 
 	# Agachar: continua agachado se tiver teto em cima.
-	var want_crouch := Input.is_action_pressed("crouch") or (crouch_amount > 0.5 and _ceiling_above())
+	var crouch_input := _crouch_toggled if Settings.get_value("crouch_toggle") else Input.is_action_pressed("crouch")
+	var want_crouch := crouch_input or (crouch_amount > 0.5 and _ceiling_above())
 	crouch_amount = move_toward(crouch_amount, 1.0 if want_crouch else 0.0, delta * 6.0)
 
 	# Correr com estamina. Não corre agachado nem para trás.
-	var wants_sprint := Input.is_action_pressed("sprint") and moving and input.y < 0.1 and crouch_amount < 0.3
+	var sprint_input := _sprint_toggled if Settings.get_value("sprint_toggle") else Input.is_action_pressed("sprint")
+	if Settings.get_value("sprint_toggle") and (not moving or exhausted):
+		_sprint_toggled = false # para de correr sozinho ao parar ou cansar
+	if crouch_input and Settings.get_value("crouch_toggle") and sprint_input:
+		_crouch_toggled = false # correr levanta
+		crouch_input = false
+	var wants_sprint := sprint_input and moving and input.y < 0.1 and crouch_amount < 0.3
 	is_sprinting = wants_sprint and not exhausted and stamina > 0.0
 	if is_sprinting:
 		stamina = max(stamina - STAMINA_DRAIN * delta, 0.0)
@@ -282,6 +349,8 @@ func _update_look(delta: float) -> void:
 
 
 func _look_kind() -> int:
+	if is_hidden:
+		return 0
 	var w := _world()
 	if w == null or w.monster == null:
 		return 0
@@ -307,6 +376,12 @@ func _look_kind() -> int:
 ## Mostra "E - pegar fusível" quando a mira está num fusível perto.
 func _update_aim() -> void:
 	_aim_fuse = -1
+	_aim_closet = -1
+	var key := Settings.bind_text("interact")
+	if is_hidden:
+		if hud:
+			hud.set_prompt("%s  sair do armário" % key)
+		return
 	var from := camera.global_position
 	var to := from + (-camera.global_basis.z) * INTERACT_DIST
 	var q := PhysicsRayQueryParameters3D.create(from, to)
@@ -319,8 +394,15 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
+		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		hud.set_prompt("E  pegar fusível" if _aim_fuse >= 0 else "")
+		if _aim_fuse >= 0:
+			hud.set_prompt("%s  pegar fusível" % key)
+		elif _aim_closet >= 0:
+			hud.set_prompt("%s  esconder no armário" % key)
+		else:
+			hud.set_prompt("")
 
 
 # --- Chamado pelo mundo e pelo monstro ---
@@ -331,6 +413,8 @@ func teleport(pos: Vector3) -> void:
 	if sender != 1 and sender != 0:
 		return
 	if is_multiplayer_authority():
+		is_hidden = false
+		_closet = -1
 		global_position = pos
 		velocity = Vector3.ZERO
 		rotation.y = -PI / 2.0
@@ -385,7 +469,11 @@ func _ceiling_above() -> bool:
 func _apply_visual_state(delta: float) -> void:
 	# Roda em todos os computadores, para todo mundo ver lanterna e agachamento iguais.
 	head.rotation.x = head_pitch
-	flashlight.visible = flashlight_on
+	flashlight.visible = flashlight_on and not is_hidden
+	body_shape.disabled = is_hidden
+	if not is_multiplayer_authority():
+		body_mesh.visible = not is_hidden
+		name_tag.visible = not is_hidden
 	var h: float = lerp(STAND_HEIGHT, CROUCH_HEIGHT, crouch_amount)
 	capsule.height = h
 	body_shape.position.y = h / 2.0

@@ -57,10 +57,14 @@ func _process(delta: float) -> bool:
 				check(true, "monstro grudou na parede em %.1f s" % t)
 				var m: Node3D = w.monster
 				var spot: Dictionary = w.monster._cling_spot
-				if absf(spot.pos.z) < 2.0: # parede do corredor: olha de lado, de dentro do corredor
-					p.global_position = spot.stand + spot.normal * 0.8 + Vector3(-3.0 if spot.pos.x > 3.0 else 3.0, 0, 0)
-				else: # parede do fundo do apartamento
-					p.global_position = spot.stand + spot.normal * 3.0
+				# Fica um ou dois quadrados à frente da parede, se houver chão livre.
+				var pos: Vector3 = spot.stand
+				for k in [2, 1]:
+					var c: Vector2i = w.world_to_cell(spot.stand + spot.normal * w.CELL * k)
+					if not w.astar.is_point_solid(c):
+						pos = w.cell_to_world(c)
+						break
+				p.global_position = pos + Vector3(0, 0.1, 0)
 				p.flashlight_on = true
 				face(m.visual.global_position)
 				step = 2
@@ -80,15 +84,18 @@ func _process(delta: float) -> bool:
 			if w.captures == 1:
 				check(true, "monstro pegou o jogador marcado")
 				check(w.monster.marked_peer == 0, "marca removida depois da captura")
-				check(p.global_position.x < 0.0, "jogador voltou ao saguão")
+				check(w.tile(w.world_to_cell(p.global_position)) == "S", "jogador voltou ao saguão")
 				step = 4
 			elif t > 80.0:
 				check(false, "captura (estado=%d, dist=%.1f)" % [w.monster.state, w.monster.position.distance_to(p.global_position)])
 				quit(1)
 		4:
 			var f: Node3D = w.fuse_nodes[0]
-			var n := Vector3(0, 0, -signf(f.global_position.z))
-			p.global_position = Vector3(f.global_position.x, 0.1, f.global_position.z) + n * 1.3
+			var fc: Vector2i = w.world_to_cell(f.global_position)
+			for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+				if not w.astar.is_point_solid(fc + d):
+					p.global_position = w.cell_to_world(fc + d) + Vector3(0, 0.1, 0)
+					break
 			face(f.global_position)
 			step = 5
 		5:
@@ -112,10 +119,10 @@ func _process(delta: float) -> bool:
 			if p2 and p3:
 				m.state = 4 # CHASE
 				m.marked_peer = 1
-				m.position = Vector3(10, 0, 0)
-				p.global_position = Vector3(16, 0.1, 0)
-				p2.global_position = Vector3(12, 0.1, 0.5)
-				p3.global_position = Vector3(5, 0.1, -0.5)
+				m.position = w.cell_to_world(Vector2i(20, 6))
+				p.global_position = w.cell_to_world(Vector2i(30, 6)) + Vector3(0, 0.1, 0)
+				p2.global_position = w.cell_to_world(Vector2i(23, 7)) + Vector3(0, 0.1, 0)
+				p3.global_position = w.cell_to_world(Vector2i(12, 7)) + Vector3(0, 0.1, 0)
 				m.report_look(2, 1) # o amigo olha de perto
 				step = 8
 		8:
@@ -132,7 +139,7 @@ func _process(delta: float) -> bool:
 		9:
 			var m = w.monster
 			# Boneco 2 (o novo marcado) "foge": fica sempre a 5 m do monstro.
-			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, 0.0)
+			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, m.position.z)
 			if t > 1.0:
 				check(m.marked_peer == 2, "marca não volta para quem acabou de passar")
 				m._lookers.clear()
@@ -142,7 +149,7 @@ func _process(delta: float) -> bool:
 				step = 10
 		10:
 			var m = w.monster
-			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, 0.0)
+			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, m.position.z)
 			if m.state == 5: # STUNNED
 				check(true, "duas lanternas atordoaram o monstro")
 				m._lookers.clear()
@@ -150,19 +157,45 @@ func _process(delta: float) -> bool:
 				t = 0.0
 		11:
 			var m = w.monster
-			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, 0.0)
+			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, m.position.z)
 			if m.state == 4 and t > 0.1:
-				w.get_player(2).global_position = Vector3(-6, 0.1, 3.5) # longe e fora da vista
-				m.position = Vector3(28, 0, 0)
+				w.get_player(2).global_position = w.cell_to_world(Vector2i(13, 2)) + Vector3(0, 0.1, 0) # longe, dentro de um apartamento
+				m.position = w.cell_to_world(Vector2i(40, 7))
 				step = 12
 				t = 0.0
 		12:
 			var m = w.monster
 			if m.marked_peer == 0:
 				check(true, "marcado despistou o monstro")
-				print("RESULTADO: ", "TUDO OK" if ok else "COM FALHAS")
-				quit(0 if ok else 1)
+				step = 13
+				t = 0.0
 			elif t > 8.0:
 				check(false, "despistar (estado=%d)" % m.state)
+				quit(1)
+		13:
+			# Armário: o jogador marcado se esconde perto do monstro e não deve ser pego.
+			var m = w.monster
+			var cl: Dictionary = w.closets[0]
+			p.global_position = cl.exit
+			p._aim_closet = 0
+			p._aim_fuse = -1
+			p._interact()
+			check(p.is_hidden, "jogador entrou no armário")
+			m.position = cl.exit + Vector3(0.6, 0, 0)
+			m.marked_peer = 1
+			m.state = 4
+			m._lookers.clear()
+			step = 14
+			t = 0.0
+		14:
+			var m = w.monster
+			if m.marked_peer == 0:
+				check(w.captures == 1, "escondido no armário, o monstro não pegou")
+				p._interact()
+				check(not p.is_hidden, "jogador saiu do armário")
+				print("RESULTADO: ", "TUDO OK" if ok else "COM FALHAS")
+				quit(0 if ok else 1)
+			elif t > 6.0:
+				check(false, "monstro desistir do escondido (estado=%d)" % m.state)
 				quit(1)
 	return false

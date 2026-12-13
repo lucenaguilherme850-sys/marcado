@@ -10,11 +10,15 @@ extends CharacterBody3D
 enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER }
 
 const WANDER_SPEED := 1.4
-const CHASE_SPEED := 4.4 # andar = 3,0 e correr = 5,6: correndo dá para fugir, andando não
-const CATCH_DIST := 1.1
-const LOSE_AFTER := 4.0 # segundos sem ver o marcado
-const LOSE_DIST := 18.0
-const ATTACK_PAUSE := 0.7 # tempo do grito antes de começar a correr
+# Andar = 3,0 e correr = 5,6. O monstro começa devagar e acelera aos poucos durante a perseguição.
+const CHASE_SPEED_START := 3.4
+const CHASE_SPEED_MAX := 4.6
+const CHASE_ACCEL := 0.12 # m/s ganhos por segundo de perseguição
+const CATCH_DIST := 0.95
+const LOSE_AFTER := 3.5 # segundos sem ver o marcado
+const LOSE_AFTER_HIDDEN := 2.0 # se o marcado se escondeu num armário
+const LOSE_DIST := 22.0
+const ATTACK_PAUSE := 1.6 # grito e "descolar da parede" antes de correr: tempo para reagir
 const STUN_TIME := 3.0
 const RECOVER_TIME := 6.0
 const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
@@ -33,6 +37,7 @@ var _cling_spot: Dictionary = {}
 var _lookers: Dictionary = {} # peer -> tipo (1 = perto, 2 = longe com lanterna)
 var _pass_block: Dictionary = {} # peer -> tempo até poder receber de novo
 var _now := 0.0
+var _chase_time := 0.0
 
 var visual: Node3D
 var shape: CollisionShape3D
@@ -157,6 +162,7 @@ func _physics_process(delta: float) -> void:
 			if _timer <= 0.0:
 				state = State.CHASE
 				_no_sight = 0.0
+				_chase_time = 0.0
 		State.CHASE:
 			_tick_chase(delta)
 		State.STUNNED:
@@ -218,8 +224,11 @@ func _tick_chase(delta: float) -> void:
 			_timer = 0.35
 			return
 
+	_chase_time += delta
+	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX)
+	var hidden: bool = target.get("is_hidden") == true
 	var dist := position.distance_to(target.global_position)
-	if dist <= CATCH_DIST:
+	if dist <= CATCH_DIST and not hidden:
 		var caught := marked_peer
 		_unmark("pego")
 		state = State.RECOVER
@@ -228,22 +237,25 @@ func _tick_chase(delta: float) -> void:
 		world.on_player_caught(caught)
 		return
 
-	var sees := _has_line_of_sight(target)
+	var sees := not hidden and _has_line_of_sight(target)
 	if sees:
 		_no_sight = 0.0
 		_path.clear()
-		_move_towards(target.global_position, delta, CHASE_SPEED)
+		_move_towards(target.global_position, delta, speed)
 	else:
 		_no_sight += delta
 		_repath -= delta
 		if _repath <= 0.0 or _path.is_empty():
 			_repath = 0.5
 			_path = world.path_between(position, target.global_position)
-		_follow_path(delta, CHASE_SPEED)
+		_follow_path(delta, speed)
 
-	if _no_sight >= LOSE_AFTER or dist > LOSE_DIST:
+	if _no_sight >= (LOSE_AFTER_HIDDEN if hidden else LOSE_AFTER) or dist > LOSE_DIST:
 		_unmark("despistou")
-		_enter_wander()
+		# Fica um tempo "procurando" sem marcar ninguém, para não pegar o mesmo jogador de novo na hora.
+		state = State.RECOVER
+		_timer = RECOVER_TIME
+		_path = world.path_between(position, world.random_nav_point())
 
 
 func _check_new_mark(only_near: bool) -> void:

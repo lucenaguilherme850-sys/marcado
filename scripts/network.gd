@@ -8,7 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
-const VERSION := "0.2.0"
+const VERSION := "0.3.0"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6
@@ -23,7 +23,6 @@ var allow_fewer_players := false
 
 func _ready() -> void:
 	print("[Marcado] versão ", VERSION, " | Godot ", Engine.get_version_info().string)
-	_setup_input()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -113,32 +112,3 @@ func _register_name(player_name: String) -> void:
 func _sync_players(list: Dictionary) -> void:
 	players = list
 	players_changed.emit()
-
-
-# --- Controles ---
-# Criados por código para não depender do editor.
-
-func _setup_input() -> void:
-	_add_key("move_forward", [KEY_W, KEY_UP])
-	_add_key("move_back", [KEY_S, KEY_DOWN])
-	_add_key("move_left", [KEY_A, KEY_LEFT])
-	_add_key("move_right", [KEY_D, KEY_RIGHT])
-	_add_key("sprint", [KEY_SHIFT])
-	_add_key("crouch", [KEY_CTRL, KEY_C])
-	_add_key("flashlight", [KEY_F])
-	_add_key("interact", [KEY_E])
-	_add_key("release_mouse", [KEY_ESCAPE])
-
-
-func _add_key(action: String, keys: Array) -> void:
-	if not InputMap.has_action(action):
-		InputMap.add_action(action)
-	for k in keys:
-		# Posição física da tecla (funciona em qualquer layout de teclado)...
-		var ev := InputEventKey.new()
-		ev.physical_keycode = k
-		InputMap.action_add_event(action, ev)
-		# ...e a letra em si, para teclados ou acesso remoto que não enviam a posição física.
-		var ev2 := InputEventKey.new()
-		ev2.keycode = k
-		InputMap.action_add_event(action, ev2)

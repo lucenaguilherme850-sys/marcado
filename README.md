@@ -3,21 +3,24 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.2.0): rede, fusíveis e o monstro já funcionam.
+Protótipo em blocos cinza (versão 0.3.0): rede, fusíveis, monstro, armários e configurações já funcionam.
 
 ## O que já tem
 
-- Térreo do prédio: saguão, corredor com 10 apartamentos e o elevador de carga no fim.
+- Andar do prédio com 16 apartamentos e dois corredores ligados em círculo (dá para dar a volta fugindo). O mapa é um desenho em texto no topo de `scripts/world.gd`: dá para editar à mão.
+- Armários (23) para se esconder: mire e aperte **E**. Escondido, o monstro não te pega e desiste em 2 s.
+- Os 5 fusíveis são sorteados entre 16 caixas a cada partida.
+- Configurações (engrenagem no menu ou **Esc** durante a partida): trocar teclas (vale botão do mouse), sensibilidade, inverter mouse, campo de visão, e correr/agachar segurando ou apertando uma vez. Fica salvo no computador de cada jogador.
 - Primeira pessoa com lanterna (F), agachar (Ctrl ou C), correr com estamina (Shift) e balanço de câmera.
 - Multiplayer: um hospeda e até 5 entram pelo IP (porta 7777).
 - Mínimo de 4 jogadores: o portão vermelho só abre quando o anfitrião aperta ENTER com 4 ou mais.
-- 5 fusíveis amarelos nas paredes do fundo dos apartamentos. Mire e aperte **E**.
+- 5 fusíveis amarelos em cima de caixas nos apartamentos. Mire e aperte **E**.
 - Com os 5 fusíveis, o elevador fica verde. Todos precisam entrar nele para escapar.
 - O monstro vaga, gruda de lado nas paredes e, quando alguém olha para ele, grita e marca essa pessoa.
-- Só o marcado é perseguido. Correndo dá para fugir; andando, não.
+- Depois do grito, o monstro espera 1,6 s antes de correr. Ele começa devagar (3,4 m/s) e acelera até 4,6 m/s. Correndo (5,6 m/s) dá para fugir; andando (3,0 m/s), não.
 - Passar a marca: o marcado leva o monstro até um amigo, e o amigo olha para ele a menos de 6 m. Quem passou não pode receber de volta por 30 s.
 - Atordoar: dois jogadores não marcados apontando a lanterna para o monstro o paralisam por 3 s.
-- Despistar: se o monstro perder o marcado de vista por 4 s, ele desiste.
+- Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Sons feitos por código (grito, batimento do coração, passos e zumbido do prédio).
 
@@ -36,6 +39,7 @@ Regras do monstro, marca e fusíveis:
 
 ```
 godot --path . -s res://tests/smoke_test.gd
+godot --headless --path . -s res://tests/settings_test.gd
 ```
 
 Rede com vários jogadores:
