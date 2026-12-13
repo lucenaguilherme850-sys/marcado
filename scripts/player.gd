@@ -135,7 +135,8 @@ func _ready() -> void:
 		add_child(hud)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	# _input (e não _unhandled_input) para que nenhum elemento da tela "engula" o movimento do mouse.
 	if not is_multiplayer_authority():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

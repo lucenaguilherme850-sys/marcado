@@ -64,6 +64,7 @@ func _ready() -> void:
 	_debug.modulate = Color(0.6, 1, 0.6, 0.85)
 	_debug.add_theme_font_size_override("font_size", 13)
 	root.add_child(_debug)
+	_ignore_mouse(root)
 
 	# Estamina embaixo, no meio.
 	_stamina_bg = ColorRect.new()
@@ -90,6 +91,14 @@ func set_fuses(found: int) -> void:
 	for i in FUSE_COUNT:
 		_fuse_boxes[i].color = Color(0.95, 0.8, 0.3) if i < found else Color(0.25, 0.25, 0.25)
 	_fuse_label.text = "FUSÍVEIS %d/%d" % [found, FUSE_COUNT]
+
+
+func _ignore_mouse(node: Node) -> void:
+	# Nenhum elemento do HUD pode capturar o mouse (a mira no centro bloqueava o olhar).
+	if node is Control:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in node.get_children():
+		_ignore_mouse(c)
 
 
 func set_debug(text: String) -> void:
