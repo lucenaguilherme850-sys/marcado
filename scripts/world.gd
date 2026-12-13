@@ -1028,6 +1028,11 @@ func _begin_ride() -> void:
 @rpc("authority", "call_local", "reliable")
 func _ride_fx(next_floor: int) -> void:
 	set_elevator_doors(false)
+	# O elevador treme durante a viagem.
+	for k in range(14):
+		get_tree().create_timer(0.4 + 0.35 * k).timeout.connect(func():
+			var who := local_player()
+			if who and ride_or_tree(): who._shake = maxf(who._shake, 0.3))
 	var lines: Array = LORE.RIDE_LINES[mini(next_floor - 1, LORE.RIDE_LINES.size() - 1)]
 	var scene := CUTSCENE.play(self, lines, {"keep_until_done": true, "sound": SFX.get_sound("elevador")})
 	if scene == null:
@@ -1043,6 +1048,10 @@ func _ride_fx(next_floor: int) -> void:
 		add_child(a)
 		a.play()
 		a.finished.connect(a.queue_free)
+
+
+func ride_or_tree() -> bool:
+	return is_inside_tree()
 
 
 @rpc("authority", "call_local", "reliable")
