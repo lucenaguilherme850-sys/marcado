@@ -142,10 +142,49 @@ func _init() -> void:
 		knee.add_child(foot)
 		hips.append(hip)
 		knees.append(knee)
+	_usar_modelo()
+
+
+## Modelo do Hyper3D (assets/modelos/monstro.glb), se existir: esconde as peças feitas por código
+## e usa o corpo com esqueleto e animações (parado, andar de monstro e corrida).
+var _modelo_anim: AnimationPlayer
+const _ANIM_PARADO := "human_000071"
+const _ANIM_ANDAR := "human_000187"
+const _ANIM_CORRER := "human_000118"
+
+
+func _usar_modelo() -> void:
+	var M = preload("res://scripts/modelos.gd")
+	var modelo: Node3D = M.criar("monstro", Vector3(1.4, 2.3, 1.4), 180.0)
+	if modelo == null:
+		return
+	for n in find_children("*", "MeshInstance3D", true, false):
+		n.visible = false
+	modelo.position.y = -position.y
+	add_child(modelo)
+	_modelo_anim = M.animador(modelo)
+	if _modelo_anim:
+		for nome in _modelo_anim.get_animation_list():
+			_modelo_anim.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
+
+
+func _tocar(nome: String, velocidade: float) -> void:
+	if _modelo_anim == null or not _modelo_anim.has_animation(nome):
+		return
+	if _modelo_anim.current_animation != nome:
+		_modelo_anim.play(nome, 0.25)
+	_modelo_anim.speed_scale = velocidade
 
 
 ## Anima o corpo conforme o estado do monstro (mesmos números do enum de monster.gd).
 func animate(state: int, speed: float, delta: float) -> void:
+	if _modelo_anim:
+		if state == 4 and speed > 0.2:
+			_tocar(_ANIM_CORRER, clampf(speed / 5.0, 0.6, 1.4))
+		elif state in [1, 6] and speed > 0.2:
+			_tocar(_ANIM_ANDAR, clampf(speed / 1.6, 0.6, 1.6))
+		else:
+			_tocar(_ANIM_PARADO, 0.3 if state == 5 else 1.0)
 	_t += delta * (1.5 + speed * 2.0)
 	var walk := sin(_t)
 	var lean := -0.35

@@ -315,7 +315,25 @@ func _make_prop(p: Vector3) -> void:
 			_deco(root, Vector3(0, -0.1, 0), Vector3(0.95, 0.25, 1.4), _mat_wood)
 			_deco(root, Vector3(0, 0.08, 0.05), Vector3(0.88, 0.14, 1.28), _mat_linen)
 			_deco(root, Vector3(0, 0.2, -0.5), Vector3(0.5, 0.12, 0.28), _mat_linen)
+	# Modelo do Hyper3D no lugar das caixas cinza, se existir em assets/modelos/.
+	var modelos := [["sofa", Vector3(1.4, 0.9, 0.8), 180.0], ["mesa", Vector3(1.05, 0.8, 0.75), 0.0],
+		["estante", Vector3(0.5, 1.9, 1.0), 90.0], ["caixas", Vector3(1.0, 1.2, 1.0), 0.0],
+		["cama", Vector3(0.95, 1.0, 1.5), 0.0]]
+	var info: Array = modelos[kind]
+	_trocar_por_modelo(root, info[0], info[1], info[2], p.y)
 	root.rotation.y = yaw
+
+
+## Esconde as peças feitas por código de `body` e põe o modelo .glb com a base no chão.
+func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: float, chao: float) -> void:
+	var modelo: Node3D = preload("res://scripts/modelos.gd").criar(nome, tamanho, girar)
+	if modelo == null:
+		return
+	for n in body.get_children():
+		if n is MeshInstance3D:
+			n.visible = false
+	modelo.position.y = chao - body.position.y
+	body.add_child(modelo)
 
 
 func _decorate_door(c: Vector2i, p: Vector3) -> void:
@@ -419,8 +437,12 @@ func _build_elevator() -> void:
 	level.add_child(_elevator_label)
 	# Portas de metal e indicador de andar.
 	var metal := _mat(Color(0.32, 0.33, 0.34))
+	var portas := Node3D.new()
+	portas.position = e + Vector3(-CELL / 2.0 - 0.06, 1.05, 0)
+	level.add_child(portas)
 	for sz in [-0.4, 0.4]:
-		_deco(level, e + Vector3(-CELL / 2.0 - 0.03, 1.05, sz), Vector3(0.04, 2.1, 0.76), metal)
+		_deco(portas, Vector3(0.03, 0, sz), Vector3(0.04, 2.1, 0.76), metal)
+	_trocar_por_modelo(portas, "elevador", Vector3(0.3, 2.1, 1.6), -90.0, e.y)
 	_elevator_floor_label = Label3D.new()
 	_elevator_floor_label.text = str(floor_idx + 1)
 	_elevator_floor_label.font_size = 64
@@ -582,6 +604,7 @@ func _make_closet(c: Vector2i) -> void:
 	cs.shape = bs
 	area.add_child(cs)
 	body.add_child(area)
+	_trocar_por_modelo(body, "armario", Vector3(1.1, 2.2, 1.1), rad_to_deg(atan2(facing.x, facing.z)), p.y)
 	closets.append({"pos": p + Vector3(0, 0.15, 0), "exit": exit})
 
 
