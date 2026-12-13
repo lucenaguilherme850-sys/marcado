@@ -66,7 +66,7 @@ func _process(delta: float) -> bool:
 						break
 				p.global_position = pos + Vector3(0, 0.1, 0)
 				p.flashlight_on = true
-				face(m.visual.global_position)
+				face(m.look_point())
 				step = 2
 			elif t > 60.0:
 				check(false, "monstro grudou na parede")

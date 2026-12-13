@@ -263,12 +263,15 @@ func set_marked(marked: bool) -> void:
 
 
 func jumpscare(big: bool) -> void:
-	_scare.visible = true
-	_scare.modulate = Color(1, 1, 1, 1.0 if big else 0.6)
+	# Só um clarão vermelho rápido: o susto de verdade é o rosto 3D na frente da câmera.
+	var flash := ColorRect.new()
+	flash.color = Color(0.6, 0.05, 0.03, 0.55 if big else 0.3)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(flash)
 	var tw := create_tween()
-	tw.tween_interval(0.45 if big else 0.2)
-	tw.tween_property(_scare, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(func(): _scare.visible = false)
+	tw.tween_property(flash, "color:a", 0.0, 0.5 if big else 0.3)
+	tw.tween_callback(flash.queue_free)
 
 
 func set_debug(text: String) -> void:

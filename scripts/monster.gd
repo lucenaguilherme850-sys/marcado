@@ -22,7 +22,7 @@ const ATTACK_PAUSE := 1.6 # grito e "descolar da parede" antes de correr: tempo 
 const STUN_TIME := 3.0
 const RECOVER_TIME := 6.0
 const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
-const CLING_HEIGHT := 1.35
+const CLING_HEIGHT := 1.5
 
 @export var state: int = State.IDLE
 @export var marked_peer := 0
@@ -40,6 +40,8 @@ var _now := 0.0
 var _chase_time := 0.0
 
 var visual: Node3D
+var rig: Node3D
+var _speed := 0.0
 var shape: CollisionShape3D
 var look_area: Area3D
 var scream_player: AudioStreamPlayer3D
@@ -59,31 +61,12 @@ func _init() -> void:
 	shape.position.y = 1.0
 	add_child(shape)
 
-	# Visual: criatura fina e achatada, quase da cor da parede, com olhos pálidos.
+	# Corpo 3D (monster_rig.gd), dentro de um nó "Visual" que fica nos pés do monstro.
 	visual = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.8, 2.0, 0.05)
-	body.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.2, 0.18, 0.16)
-	mat.roughness = 1.0
-	body.material_override = mat
-	visual.add_child(body)
-	for x in [-0.14, 0.14]:
-		var eye := MeshInstance3D.new()
-		var em := BoxMesh.new()
-		em.size = Vector3(0.09, 0.05, 0.02)
-		eye.mesh = em
-		var emat := StandardMaterial3D.new()
-		emat.albedo_color = Color(0.85, 0.82, 0.7)
-		emat.emission_enabled = true
-		emat.emission = Color(0.4, 0.38, 0.3)
-		eye.material_override = emat
-		eye.position = Vector3(x, 0.72, -0.035)
-		visual.add_child(eye)
+	rig = preload("res://scripts/monster_rig.gd").new()
+	visual.add_child(rig)
 
 	# Área usada para saber se alguém está olhando para ele (funciona até grudado na parede).
 	look_area = Area3D.new()
@@ -92,10 +75,10 @@ func _init() -> void:
 	look_area.collision_mask = 0
 	var ls := CollisionShape3D.new()
 	var lb := BoxShape3D.new()
-	lb.size = Vector3(0.8, 2.0, 0.3)
+	lb.size = Vector3(0.8, 2.3, 0.5)
 	ls.shape = lb
 	look_area.add_child(ls)
-	visual.add_child(look_area)
+	rig.add_child(look_area)
 
 	scream_player = AudioStreamPlayer3D.new()
 	var sfx = preload("res://scripts/sfx.gd")
@@ -408,6 +391,9 @@ func _update_sounds(delta: float) -> void:
 	# Roda em todos os computadores: estalos quando ele corre, silêncio quando está grudado.
 	var speed := Vector2(position.x - _last_pos.x, position.z - _last_pos.z).length() / maxf(delta, 0.0001)
 	_last_pos = position
+	if speed < 20.0:
+		_speed = lerpf(_speed, speed, clampf(delta * 8.0, 0.0, 1.0))
+	rig.animate(state, _speed, delta)
 	breath_player.volume_db = -6.0 if state == State.CLING else 2.0
 	if state == State.IDLE and breath_player.playing:
 		breath_player.stop()
@@ -420,13 +406,16 @@ func _update_sounds(delta: float) -> void:
 		skitter_player.play()
 
 
+## Ponto que os jogadores precisam olhar (centro do corpo).
+func look_point() -> Vector3:
+	return rig.global_position
+
+
 func _update_visual_pose() -> void:
-	# Grudado: deitado de lado na parede, mais alto. Andando: em pé.
+	# Grudado: deitado de lado na parede, de braços abertos, mais alto. Andando: em pé.
 	if state == State.CLING:
-		visual.rotation.z = PI / 2.0
-		visual.position.y = CLING_HEIGHT
+		rig.rotation.z = PI / 2.0
+		rig.position = Vector3(0, CLING_HEIGHT, -0.15)
 	else:
-		visual.rotation.z = 0.0
-		visual.position.y = 1.0
-	# Atordoado: treme.
-	visual.position.x = randf_range(-0.04, 0.04) if state == State.STUNNED else 0.0
+		rig.rotation.z = 0.0
+		rig.position = Vector3(0, 1.2, 0)

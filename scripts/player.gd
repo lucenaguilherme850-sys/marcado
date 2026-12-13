@@ -384,7 +384,7 @@ func _look_kind() -> int:
 	if w == null or w.monster == null:
 		return 0
 	var m: Node3D = w.monster
-	var target: Vector3 = m.visual.global_position
+	var target: Vector3 = m.look_point()
 	var from := camera.global_position
 	var to_m := target - from
 	var dist := to_m.length()
@@ -458,9 +458,31 @@ func on_mark_changed(is_me: bool, big: bool, who: String) -> void:
 	if is_me:
 		_shake = 1.0 if big else 0.6
 		hud.jumpscare(big)
+		_jumpscare_3d(big)
 		show_message("VOCÊ FOI MARCADO! Fuja ou faça alguém olhar para ele.", 3.5)
 	else:
 		show_message("%s foi marcado!" % who, 2.5)
+
+
+## Susto: o rosto do monstro surge colado na câmera, gritando, por um instante.
+func _jumpscare_3d(big: bool) -> void:
+	var face: Node3D = preload("res://scripts/monster_rig.gd").new()
+	face.scream_pose()
+	face.rotation.y = PI # virado para a câmera
+	face.position = Vector3(0, -0.95, -0.85 if big else -1.15)
+	camera.add_child(face)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, -0.45, -0.35) # luz de baixo para cima, como lanterna no queixo
+	light.omni_range = 1.4
+	light.light_energy = 0.7
+	light.light_color = Color(1.0, 0.8, 0.65)
+	camera.add_child(light)
+	var tw := create_tween()
+	tw.tween_property(face, "position:z", face.position.z + 0.2, 0.08)
+	tw.tween_interval(0.45 if big else 0.25)
+	tw.tween_callback(func():
+		face.queue_free()
+		light.queue_free())
 
 
 func on_unmarked(reason: String) -> void:
