@@ -148,6 +148,7 @@ func _load_floor(i: int) -> void:
 	_build_level()
 	_build_nav()
 	_build_notes()
+	_build_graffiti()
 	for k in fuse_count:
 		fuse_nodes.append(_make_fuse(k))
 		fuse_cells.append(k)
@@ -229,6 +230,48 @@ func _make_note(i: int, spot: Dictionary) -> Node3D:
 	area.add_child(cs)
 	n.add_child(area)
 	return n
+
+
+## Frases pichadas nas paredes: dão clima e pistas, sem atrapalhar o jogo.
+func _build_graffiti() -> void:
+	var texts: Array = LORE.GRAFFITI[mini(floor_idx, LORE.GRAFFITI.size() - 1)]
+	var r := RandomNumberGenerator.new()
+	r.seed = 777 + floor_idx
+	var order := range(cling_spots.size())
+	for i in range(order.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	var used: Array[Vector3] = []
+	var n := 0
+	for idx in order:
+		if n >= texts.size():
+			break
+		var spot: Dictionary = cling_spots[idx]
+		var ok := true
+		for q in used:
+			if q.distance_to(spot.pos) < 6.0:
+				ok = false
+		for note in note_nodes:
+			if note.position.distance_to(spot.pos) < 2.0:
+				ok = false
+		if not ok:
+			continue
+		used.append(spot.pos)
+		var lbl := Label3D.new()
+		lbl.name = "Grafite%d" % n
+		lbl.text = texts[n]
+		lbl.font_size = 72
+		lbl.pixel_size = 0.004
+		lbl.modulate = Color(0.5, 0.07, 0.05, 0.85)
+		lbl.outline_size = 0
+		var normal: Vector3 = spot.normal
+		lbl.position = spot.pos + normal * 0.03 + Vector3(0, 1.7 + r.randf_range(-0.2, 0.3) - spot.pos.y, 0)
+		lbl.rotation.y = atan2(normal.x, normal.z)
+		lbl.rotation.z = r.randf_range(-0.08, 0.08)
+		level.add_child(lbl)
+		n += 1
 
 
 ## Chamado pelo jogador local ao ler um bilhete: o 4º dispara um telefone tocando.
@@ -1038,6 +1081,17 @@ func set_elevator_doors(open: bool) -> void:
 	if open == _elev_open or _elev_panels.is_empty():
 		return
 	_elev_open = open
+	if open and is_inside_tree():
+		var a := AudioStreamPlayer3D.new()
+		a.stream = SFX.get_sound("ding")
+		a.bus = "Mundo"
+		a.unit_size = 8.0
+		a.max_distance = 60.0
+		a.volume_db = 2.0
+		a.position = _elev_panels[0].position
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
 	for panel in _elev_panels:
 		create_tween().tween_property(panel, "position:z", _elev_center_z + (1.3 if open else 0.0), 1.0)
 

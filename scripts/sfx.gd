@@ -287,6 +287,19 @@ static func elevador() -> AudioStreamWAV:
 	return _to_wav(data, false)
 
 
+static func ding() -> AudioStreamWAV:
+	# "Ding" de elevador chegando: sino curto com harmônico, vai sumindo.
+	var dur := 1.4
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var v := sin(t * TAU * 1175.0) * 0.5 + sin(t * TAU * 2350.0) * 0.18 + sin(t * TAU * 1760.0) * 0.12
+		data[i] = v * exp(-t * 3.2) * 0.7
+	return _to_wav(data, false)
+
+
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

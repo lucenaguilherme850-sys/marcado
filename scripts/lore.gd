@@ -29,6 +29,13 @@ const NOTES := [
 	{"title": "FITA NA SECRETÁRIA ELETRÔNICA", "text": "\"Fui a primeira. Olhei para ele e ele me escolheu.\nEu só sobrevivi porque outro olhou no meu lugar. Depois outro. Depois outro.\nChamei vocês com a ordem de serviço. Eu precisava de gente nova.\nEu já sei quem olha em seguida: {nome}.\""},
 ]
 
+## Pichações nas paredes (vermelho escuro, pistas e arrepios). Cada andar tem as suas.
+const GRAFFITI := [
+	["ELE SÓ QUER SER VISTO", "NÃO BATA DE VOLTA", "000", "OTÁVIO ESTÁ AQUI", "O ELEVADOR SÓ SOBE", "1979", "CELINA MENTE", "5 FUSÍVEIS, 5 MORADORES"],
+	["ELE JÁ SUBIU", "DEIXE A PORTA ABERTA", "ELE CONTA OS ELETRICISTAS", "FALTA UM", "NINGUÉM DESCE", "A SÍNDICA ESTAVA AQUI", "BATEU TRÊS VEZES", "SÓ O ELEVADOR SOBE"],
+	["OTÁVIO", "A PAREDE NOVA É A MAIS VELHA", "ELE NÃO ESTÁ PRESO", "É O ÚLTIMO ANDAR", "A MARCA PASSA", "ELE QUER SER VISTO", "NÃO FOI ACIDENTE", "ATRÁS DO ELEVADOR", "CELINA PRECISA DE VOCÊS", "QUEM OLHA FICA"],
+]
+
 const ALL_READ := "Você leu tudo. Agora você sabe o que ele quer: ser visto."
 
 const SCRATCH_TEXT := "Dentro do armário, riscos na madeira, contando dias. Passam de mil. Os últimos são frescos."
