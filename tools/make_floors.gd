@@ -1,0 +1,351 @@
+extends SceneTree
+## Desenha os 3 andares do Edifício Santa Luzia e escreve scripts/floors.gd.
+## Uso: Godot --headless --path . -s tools/make_floors.gd
+##
+## Todos os andares têm o mesmo "esqueleto" de prédio: o elevador de carga no lado leste,
+## a escada lacrada ao lado dele e um corredor em volta. O que muda é o que tem em cada andar:
+##   1º andar: apartamentos (sala + quarto) e quitinetes, com o saguão de entrada no oeste.
+##   2º andar: escritório da administração (salão com mesas, salas de reunião, arquivo, copa).
+##   Último andar: a cobertura da síndica, o salão de festas, a casa de máquinas e o depósito.
+##
+## Legenda do mapa (cada letra é um quadrado de 1,5 m):
+##   # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador  T escada lacrada
+##   L lâmpada  F caixa (pode ter fusível)  H armário (esconderijo)
+##   s sofá  b cama  m mesa (com cadeiras)  e estante  c caixas  g geladeira  P móvel qualquer
+## Os móveis ficam encostados na parede mais próxima, virados para dentro do cômodo.
+
+const W := 46
+const H := 27
+const WALKABLE := ".SGDXL"
+
+var g: Array = []
+
+
+func _initialize() -> void:
+	var maps := [_floor1(), _floor2(), _floor3()]
+	var starts := [Vector2i(40, 7), Vector2i(2, 2), Vector2i(3, 3)]
+	var ok := true
+	for i in 3:
+		ok = _check(i, maps[i], starts[i]) and ok
+	if not ok:
+		print("ERRO: algum andar ficou com problema, nada foi escrito")
+		quit(1)
+		return
+	var out := FileAccess.open("res://scripts/floors.gd", FileAccess.WRITE)
+	out.store_string(_template() % [maps[0], maps[1], maps[2]])
+	out.close()
+	print("scripts/floors.gd escrito")
+	quit(0)
+
+
+# --- Ferramentas de desenho ---
+
+func _blank() -> void:
+	g = []
+	for y in H:
+		var row := []
+		row.resize(W)
+		row.fill("#")
+		g.append(row)
+
+
+func _rect(x0: int, y0: int, x1: int, y1: int, ch := ".") -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			g[y][x] = ch
+
+
+func _put(cells: Array, ch: String) -> void:
+	for c in cells:
+		g[c.y][c.x] = ch
+
+
+func _at(x: int, y: int) -> String:
+	if x < 0 or y < 0 or x >= W or y >= H:
+		return "#"
+	return g[y][x]
+
+
+## Esqueleto comum: elevador de carga (leste) e a escada lacrada ao lado.
+func _core() -> void:
+	_rect(42, 6, 44, 20)
+	_rect(43, 12, 44, 14, "X")
+	_rect(45, 12, 45, 14, "E")
+	g[6][45] = "T"
+
+
+## Mobília de um cômodo: cada letra vai para um quadrado encostado na parede,
+## longe da frente das portas e espalhado pelo cômodo. "m" (mesa) vai para o meio.
+func _furnish(x0: int, y0: int, x1: int, y1: int, items: String, light := true) -> void:
+	var edge: Array[Vector2i] = []
+	# volta no sentido horário pelas bordas do cômodo
+	for x in range(x0, x1 + 1):
+		edge.append(Vector2i(x, y0))
+	for y in range(y0 + 1, y1 + 1):
+		edge.append(Vector2i(x1, y))
+	for x in range(x1 - 1, x0 - 1, -1):
+		edge.append(Vector2i(x, y1))
+	for y in range(y1 - 1, y0, -1):
+		edge.append(Vector2i(x0, y))
+	var free: Array[Vector2i] = []
+	for c in edge:
+		if _at(c.x, c.y) != ".":
+			continue
+		var near_door := false
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if _at(c.x + d.x, c.y + d.y) == "D":
+				near_door = true
+		if not near_door:
+			free.append(c)
+	var wall_items := items.replace("m", "")
+	var n := wall_items.length()
+	var used := {}
+	for k in n:
+		if free.is_empty():
+			break
+		var idx := int(float(k) * free.size() / n) % free.size()
+		while used.has(idx):
+			idx = (idx + 1) % free.size()
+		used[idx] = true
+		var c: Vector2i = free[idx]
+		g[c.y][c.x] = wall_items[k]
+	var cx := (x0 + x1) / 2
+	var cy := (y0 + y1) / 2
+	if "m" in items and x1 - x0 >= 2 and y1 - y0 >= 2:
+		g[cy][cx] = "m"
+	if light:
+		for c in [Vector2i(cx + 1, cy), Vector2i(cx, cy + 1), Vector2i(cx - 1, cy), Vector2i(cx, cy - 1)]:
+			if _at(c.x, c.y) == ".":
+				g[c.y][c.x] = "L"
+				break
+
+
+func _lights(cells: Array) -> void:
+	for c in cells:
+		if _at(c.x, c.y) == ".":
+			g[c.y][c.x] = "L"
+
+
+func _text() -> String:
+	var lines: PackedStringArray = []
+	for row in g:
+		lines.append("".join(PackedStringArray(row)))
+	return "\n".join(lines)
+
+
+# --- 1º andar: apartamentos ---
+
+func _floor1() -> String:
+	_blank()
+	_core()
+	# saguão de entrada com o portão
+	_rect(1, 10, 6, 16, "S")
+	_put([Vector2i(7, 12), Vector2i(7, 13), Vector2i(7, 14)], "G")
+	# corredores em anel + corredor do meio
+	_rect(8, 6, 44, 7)
+	_rect(8, 19, 44, 20)
+	_rect(8, 6, 9, 20)
+	_rect(25, 8, 26, 18)
+	# apartamentos do lado norte (linhas 1-4) e do lado sul (linhas 22-25): sala + quarto
+	for side in [[1, 4, 5, 3], [22, 25, 21, 23]]:
+		var y0: int = side[0]
+		var y1: int = side[1]
+		var front: int = side[2] # parede com a porta de entrada
+		var inner: int = side[3] # linha da porta entre sala e quarto
+		# apto 1: quarto 1-4 | sala 6-10
+		_rect(1, y0, 4, y1); _rect(6, y0, 10, y1); g[inner][5] = "D"; g[front][8] = "D"
+		# apto 2: sala 12-17 | quarto 19-21
+		_rect(12, y0, 17, y1); _rect(19, y0, 21, y1); g[inner][18] = "D"; g[front][14] = "D"
+		# apto 3: sala 23-28 | quarto 30-32
+		_rect(23, y0, 28, y1); _rect(30, y0, 32, y1); g[inner][29] = "D"; g[front][24] = "D"
+		# apto 4: sala 34-37 | quarto 39-41
+		_rect(34, y0, 37, y1); _rect(39, y0, 41, y1); g[inner][38] = "D"; g[front][36] = "D"
+		_furnish(1, y0, 4, y1, "bHF")
+		_furnish(6, y0, 10, y1, "sgem")
+		_furnish(12, y0, 17, y1, "semc")
+		_furnish(19, y0, 21, y1, "bH", false)
+		_furnish(23, y0, 28, y1, "sgFm")
+		_furnish(30, y0, 32, y1, "bH", false)
+		_furnish(34, y0, 37, y1, "sem")
+		_furnish(39, y0, 41, y1, "bHF", false)
+	# quitinetes no miolo (um cômodo só), com a porta para o corredor
+	var kit := [[11, 16, 9, 12, 13, 8], [18, 23, 9, 12, 20, 8], [28, 33, 9, 12, 30, 8], [35, 40, 9, 12, 37, 8],
+		[11, 16, 14, 17, 13, 18], [18, 23, 14, 17, 20, 18], [28, 33, 14, 17, 30, 18], [35, 40, 14, 17, 37, 18]]
+	var kit_items := ["bsHF", "bemc", "bgHs", "bcF", "beHF", "bsgm", "bHcs", "beF"]
+	for i in kit.size():
+		var k: Array = kit[i]
+		_rect(k[0], k[2], k[1], k[3])
+		g[k[5]][k[4]] = "D"
+	for i in kit.size():
+		var k: Array = kit[i]
+		_furnish(k[0], k[2], k[1], k[3], kit_items[i])
+	# lâmpadas dos corredores
+	_lights([Vector2i(12, 6), Vector2i(20, 7), Vector2i(28, 6), Vector2i(36, 7), Vector2i(12, 20), Vector2i(20, 19),
+		Vector2i(28, 20), Vector2i(36, 19), Vector2i(8, 9), Vector2i(9, 16), Vector2i(26, 13), Vector2i(42, 9), Vector2i(42, 17)])
+	return _text()
+
+
+# --- 2º andar: escritório da administração ---
+
+func _floor2() -> String:
+	_blank()
+	_core()
+	_rect(2, 6, 44, 7)
+	_rect(2, 19, 44, 20)
+	_rect(2, 6, 3, 20)
+	# salas do lado norte: diretoria, reunião, contabilidade, arquivo
+	_rect(1, 1, 10, 4); g[5][6] = "D"
+	_rect(12, 1, 21, 4); g[5][16] = "D"
+	_rect(23, 1, 32, 4); g[5][27] = "D"
+	_rect(34, 1, 44, 4); g[5][38] = "D"
+	_furnish(1, 1, 10, 4, "esHFem")
+	_furnish(12, 1, 21, 4, "ecH", false)
+	for x in range(14, 19): g[2][x] = "m" # mesa comprida de reunião
+	g[3][16] = "L"
+	_furnish(23, 1, 32, 4, "eHFcem")
+	_furnish(34, 1, 44, 4, "eeeeFeHc")
+	# salão do escritório no meio, com colunas e fileiras de mesas
+	_rect(5, 9, 40, 17)
+	_put([Vector2i(12, 8), Vector2i(32, 8), Vector2i(12, 18), Vector2i(32, 18), Vector2i(4, 13), Vector2i(41, 13)], "D")
+	for x in [11, 18, 25, 32, 39]:
+		g[11][x] = "#"
+		g[15][x] = "#"
+	for x in [7, 8, 14, 15, 21, 22, 28, 29, 35, 36]:
+		for y in [10, 13, 16]:
+			g[y][x] = "m"
+	_put([Vector2i(5, 9), Vector2i(40, 9), Vector2i(5, 17)], "e")
+	_put([Vector2i(40, 17), Vector2i(17, 9)], "F")
+	_put([Vector2i(24, 17), Vector2i(26, 9)], "H")
+	_lights([Vector2i(10, 12), Vector2i(20, 14), Vector2i(30, 12), Vector2i(37, 14)])
+	# salas do lado sul: copa, almoxarifado, quadro de força, depósito
+	_rect(1, 22, 10, 25); g[21][6] = "D"
+	_rect(12, 22, 21, 25); g[21][16] = "D"
+	_rect(23, 22, 32, 25); g[21][27] = "D"
+	_rect(34, 22, 44, 25); g[21][38] = "D"
+	_furnish(1, 22, 10, 25, "ggcHm")
+	_furnish(12, 22, 21, 25, "eceFcH")
+	_furnish(23, 22, 32, 25, "FeFcH")
+	_furnish(34, 22, 44, 25, "ccHceFc")
+	_lights([Vector2i(8, 6), Vector2i(20, 7), Vector2i(30, 6), Vector2i(38, 7), Vector2i(8, 20), Vector2i(22, 19),
+		Vector2i(32, 20), Vector2i(2, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	return _text()
+
+
+# --- Último andar: cobertura da síndica, salão de festas, casa de máquinas ---
+
+func _floor3() -> String:
+	_blank()
+	_core()
+	# hall do andar: corredores em volta do salão de festas
+	_rect(24, 6, 44, 7)
+	_rect(24, 19, 44, 20)
+	_rect(24, 6, 25, 20)
+	# casa de máquinas (norte) e depósito/lavanderia (sul)
+	_rect(26, 1, 41, 4); g[5][33] = "D"
+	_furnish(26, 1, 41, 4, "ccFeFcHcF")
+	_rect(26, 22, 41, 25); g[21][33] = "D"
+	_furnish(26, 22, 41, 25, "eecHcFce")
+	# salão de festas no meio
+	_rect(27, 9, 40, 17); _put([Vector2i(30, 8), Vector2i(37, 18), Vector2i(26, 13)], "D")
+	for c in [Vector2i(30, 11), Vector2i(34, 11), Vector2i(30, 15), Vector2i(34, 15), Vector2i(38, 13)]:
+		g[c.y][c.x] = "m"
+	_furnish(27, 9, 40, 17, "ssHFcsH")
+	# cobertura da síndica (oeste): corredor interno, quarto, sala, quarto 2, escritório e cozinha
+	_rect(1, 12, 22, 13) # corredor interno
+	g[13][23] = "D" # porta de entrada
+	_rect(1, 1, 10, 10); g[11][6] = "D" # quarto da síndica
+	_rect(12, 1, 22, 10); g[11][17] = "D"; g[6][23] = "D" # sala, com saída para o hall
+	_rect(1, 15, 7, 25); g[14][4] = "D" # quarto de hóspedes
+	_rect(9, 15, 15, 25); g[14][12] = "D" # escritório
+	_rect(17, 15, 22, 25); g[14][19] = "D"; g[20][23] = "D" # cozinha, com porta de serviço
+	_furnish(1, 1, 10, 10, "bHeFs")
+	_furnish(12, 1, 22, 10, "sseHcm")
+	g[7][17] = "m"
+	_furnish(1, 15, 7, 25, "bHcF")
+	_furnish(9, 15, 15, 25, "eeFHcm")
+	_furnish(17, 15, 22, 25, "ggFcHm")
+	_lights([Vector2i(5, 12), Vector2i(14, 13), Vector2i(21, 12), Vector2i(30, 6), Vector2i(38, 7), Vector2i(30, 20),
+		Vector2i(38, 19), Vector2i(24, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	return _text()
+
+
+# --- Conferência ---
+
+func _check(i: int, text: String, start: Vector2i) -> bool:
+	var rows := text.split("\n")
+	var grid: Array = []
+	for r in rows:
+		grid.append(r)
+	var ok := rows.size() == H
+	for r in rows:
+		ok = ok and r.length() == W
+	var reach := {}
+	var q: Array[Vector2i] = [Vector2i(43, 13)]
+	reach[q[0]] = true
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if n.x < 0 or n.y < 0 or n.x >= W or n.y >= H or reach.has(n):
+				continue
+			if rows[n.y][n.x] in WALKABLE:
+				reach[n] = true
+				q.append(n)
+	var counts := {}
+	for y in H:
+		for x in W:
+			var ch: String = rows[y][x]
+			counts[ch] = counts.get(ch, 0) + 1
+			if ch in WALKABLE and not reach.has(Vector2i(x, y)):
+				print("andar %d: chão sem acesso em %d,%d (%s)" % [i + 1, x, y, ch])
+				ok = false
+			if ch in "FH":
+				var any := false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if reach.has(Vector2i(x, y) + d):
+						any = true
+				if not any:
+					print("andar %d: %s sem acesso em %d,%d" % [i + 1, ch, x, y])
+					ok = false
+	if not reach.has(start):
+		print("andar %d: monstro nasce fora do mapa" % (i + 1))
+		ok = false
+	print("andar %d: caixas F=%d armários H=%d portas D=%d lâmpadas L=%d  %s" % [i + 1, counts.get("F", 0), counts.get("H", 0), counts.get("D", 0), counts.get("L", 0), "OK" if ok else "COM PROBLEMA"])
+	print(text)
+	return ok
+
+
+func _template() -> String:
+	return '''extends RefCounted
+## Os andares do prédio. Gerado por tools/make_floors.gd (rode de novo depois de mudar o desenho lá).
+## Legenda: # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador
+##          F caixa de fusível  H armário  L lâmpada  T escada lacrada com tijolos
+##          s sofá  b cama  m mesa  e estante  c caixas  g geladeira  P móvel qualquer
+
+const FLOORS := [
+	{
+		"name": "1º ANDAR", "label": "FUSÍVEIS", "item": "fusível", "fuses": 5, "notes": 5,
+		"monster_start": Vector2i(40, 7), "dead_lights": 0.15,
+		"wall": Color(0.46, 0.44, 0.38), "floor": Color(0.24, 0.22, 0.2), "ceiling": Color(0.3, 0.29, 0.27), "light": Color(1.0, 0.82, 0.6), "fog": 0.035,
+		"map": """
+%s
+""",
+	},
+	{
+		"name": "2º ANDAR", "label": "DISJUNTORES", "item": "disjuntor", "fuses": 4, "notes": 4,
+		"monster_start": Vector2i(2, 2), "dead_lights": 0.3,
+		"wall": Color(0.36, 0.42, 0.38), "floor": Color(0.17, 0.2, 0.19), "ceiling": Color(0.26, 0.29, 0.28), "light": Color(0.82, 0.95, 0.85), "fog": 0.042,
+		"map": """
+%s
+""",
+	},
+	{
+		"name": "ÚLTIMO ANDAR", "label": "FUSÍVEIS-MESTRES", "item": "fusível-mestre", "fuses": 3, "notes": 4,
+		"monster_start": Vector2i(3, 3), "dead_lights": 0.45,
+		"wall": Color(0.43, 0.33, 0.29), "floor": Color(0.26, 0.18, 0.12), "ceiling": Color(0.24, 0.2, 0.18), "light": Color(1.0, 0.68, 0.42), "fog": 0.05,
+		"map": """
+%s
+""",
+	},
+]
+'''

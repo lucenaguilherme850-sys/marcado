@@ -3,11 +3,11 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.7.6): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.7.7): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
-- Andar do prédio com 16 apartamentos e dois corredores ligados em círculo (dá para dar a volta fugindo). O mapa é um desenho em texto no topo de `scripts/world.gd`: dá para editar à mão.
+- Prédio com lógica de prédio: o elevador de carga e a escada lacrada ficam no mesmo lugar em todos os andares, com corredores em volta (dá para dar a volta fugindo). 1º andar: saguão, 8 apartamentos (sala + quarto) e 8 quitinetes. 2º andar: escritório da administração (salão com mesas, reunião, arquivo, copa, almoxarifado, quadro de força). Último andar: cobertura da síndica, salão de festas, casa de máquinas e depósito. Os móveis ficam encostados na parede, virados para dentro do cômodo.
 - Armários (23) para se esconder: mire e aperte **E**. Escondido, o monstro não te pega e desiste em 2 s.
 - Os 5 fusíveis são sorteados entre 16 caixas a cada partida.
 - Configurações (engrenagem no menu ou **Esc** durante a partida): trocar teclas (vale botão do mouse), sensibilidade, inverter mouse, campo de visão, e correr/agachar segurando ou apertando uma vez. Fica salvo no computador de cada jogador.
@@ -24,11 +24,13 @@ Protótipo em blocos cinza (versão 0.7.6): rede, fusíveis, monstro em 3D, arm�
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.
 - Monstro em 3D feito por código: corpo pálido e magro, braços e dedos compridos, olhos que brilham no escuro e boca com dentes. Tem animação de andar, correr curvado, grudar de lado na parede de braços abertos, gritar com a mandíbula aberta e cobrir o rosto quando atordoado. No susto, o rosto dele aparece em 3D na frente da câmera. Mais tarde dá para trocar por um modelo feito no Hyper3D ou Blender.
-- Três andares. No 1º andar vocês acham 5 fusíveis e ligam o elevador. Com todos dentro e ninguém marcado, ele sobe: no 2º andar são 4 disjuntores e no último andar são 3 fusíveis-mestres, e só então dá para escapar. Em cada andar há uma escada lacrada com tijolos (aperte **E** para examinar). Os mapas ficam em `scripts/floors.gd`, gerados por `tools/make_floors.py`.
+- Três andares. No 1º andar vocês acham 5 fusíveis e ligam o elevador. Com todos dentro e ninguém marcado, ele sobe: no 2º andar são 4 disjuntores e no último andar são 3 fusíveis-mestres, e só então dá para escapar. Em cada andar há uma escada lacrada com tijolos (aperte **E** para examinar). Os mapas ficam em `scripts/floors.gd`, gerados por `tools/make_floors.gd` (rode com o Godot: `--headless -s tools/make_floors.gd`).
 - O monstro grudado na parede agora aparece inteiro, de braços e pernas abertos, com um brilho pálido para dar para ver de longe.
 - Animações: os outros jogadores aparecem como eletricistas (capacete amarelo, macacão colorido) que balançam braços e pernas ao andar e se agacham; as portas dos apartamentos balançam e rangem quando alguém ou algo chega perto (um aviso de que o monstro passou por ali); as portas do elevador deslizam quando há energia e fecham na viagem.
 - Cenas simples sobre tela preta: abertura, subida do elevador e os três finais. Espaço, Enter, E ou clique pulam. Dá para desligar tudo em Configurações ("Pular cenas").
 - Pichações nas paredes (8 a 10 por andar) com pistas e arrepios, e um "ding" quando o elevador abre.
+- Paredes de reboco pintado com barra escura, tinta descascando e manchas de umidade; piso de granilite e teto manchado (texturas em `assets/texturas`, feitas por `tools/make_textures.gd`). `tools/screenshot.gd` tira fotos do prédio para conferir.
+- Corrigido: listras pretas que apareciam nas paredes em placas de vídeo mais simples (sombra da lanterna e das lâmpadas).
 - Dificuldade: nos andares de cima o monstro anda e corre um pouco mais rápido e perde o rastro mais devagar.
 - Modelos 3D opcionais: coloque arquivos `.glb` em `assets/modelos/` (veja o LEIA-ME de lá) para trocar o monstro e os móveis.
 - História (Edifício Santa Luzia, vocês são eletricistas contratados para "mais um serviço"): 13 bilhetes espalhados pelas paredes, lidos com **E**. Cada jogador descobre o mistério em ordem, na sequência em que lê. Há dois finais no elevador: sair sem ninguém marcado, ou entrar marcado e levar o monstro junto. O texto está em `scripts/lore.gd`, fácil de editar. Tem também detalhes escondidos para descobrir jogando.

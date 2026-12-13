@@ -1,5 +1,10 @@
 ; Engine configuration file.
-; Projeto: Marcado (protótipo, fase 1)
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -20,10 +25,11 @@ Net="*res://scripts/network.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
-[physics]
-
-common/physics_ticks_per_second=60
-
 [rendering]
 
 anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/positional_shadow/atlas_16_bits=false
+lights_and_shadows/positional_shadow/atlas_quadrant_0_subdiv=1
+lights_and_shadows/positional_shadow/atlas_quadrant_1_subdiv=2
+lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=2
+lights_and_shadows/positional_shadow/atlas_quadrant_3_subdiv=3

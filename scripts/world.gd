@@ -147,9 +147,9 @@ func _load_floor(i: int) -> void:
 	monster_start_cell = data.monster_start
 	_dead_lights = data.dead_lights
 	_light_color = data.light
-	_mat_wall = _dirty_mat(data.wall, 0.55, 3.0)
-	_mat_floor = _dirty_mat(data.floor, 0.6, 1.5)
-	_mat_ceiling = _dirty_mat(data.ceiling, 0.5, 2.0)
+	_mat_wall = _tex_mat("parede", data.wall, 0.55, 3.0)
+	_mat_floor = _tex_mat("piso", data.floor, 0.6, 1.5)
+	_mat_ceiling = _tex_mat("teto", data.ceiling, 0.5, 2.0)
 	if _env:
 		_env.fog_density = data.fog
 	fuses_taken = []
@@ -344,9 +344,40 @@ func _solid(center: Vector3, size: Vector3) -> StaticBody3D:
 	return body
 
 
-func _make_prop(p: Vector3) -> void:
-	var kind := _rng.randi() % 5
-	var yaw := float(_rng.randi() % 4) * PI / 2.0 + _rng.randf_range(-0.12, 0.12)
+## Móvel de um quadrado do mapa. A letra diz qual é (s sofá, m mesa, e estante, c caixas, b cama,
+## g geladeira, P qualquer um). Encosta as costas do móvel na parede mais próxima, virado para o cômodo.
+func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
+	var kinds := {"s": 0, "m": 1, "e": 2, "c": 3, "g": 3, "b": 4}
+	var kind: int = kinds.get(letter, _rng.randi() % 5)
+	# lado da parede (o primeiro vizinho que é parede de verdade)
+	var wall := Vector2i.ZERO
+	for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+		if tile(c + d) == "#":
+			wall = d
+			break
+	var yaw := 0.0
+	var depth := 0.0
+	if wall != Vector2i.ZERO and kind != 1:
+		match kind:
+			0: # sofá: encosto em +z
+				yaw = atan2(wall.x, wall.y)
+				depth = 0.7
+			2: # estante: frente em +x, fundo em -x
+				yaw = atan2(wall.y, -wall.x)
+				depth = 0.5
+			4: # cama: cabeceira (travesseiro) em -z
+				yaw = atan2(-wall.x, -wall.y)
+				depth = 1.4
+			_: # caixas e geladeira: fundo em -z
+				yaw = atan2(-wall.x, -wall.y)
+				depth = 0.8 if letter == "g" else 1.0
+	elif kind != 1:
+		yaw = float(_rng.randi() % 4) * PI / 2.0
+	if kind == 3 and letter != "g":
+		yaw += _rng.randf_range(-0.15, 0.15) # pilha de caixas meio torta
+	# encosta na parede (sem atravessar): o centro anda até sobrar 4 cm entre o móvel e a parede
+	var shift := Vector3(wall.x, 0, wall.y) * maxf(0.0, CELL / 2.0 - depth / 2.0 - 0.04)
+	p += shift
 	var root: StaticBody3D
 	match kind:
 		0: # sofá
@@ -382,8 +413,8 @@ func _make_prop(p: Vector3) -> void:
 		["cama", Vector3(0.95, 1.0, 1.5), 0.0]]
 	var info: Array = modelos[kind]
 	var M = preload("res://scripts/modelos.gd")
-	# Metade das pilhas de caixas vira uma geladeira velha (escolha fixa pela posição, sem mexer no sorteio).
-	if kind == 3 and posmod(int(p.x + p.z), 2) == 0 and M.existe("geladeira"):
+	# "g" é geladeira; no "P" antigo, metade das pilhas de caixas vira geladeira.
+	if M.existe("geladeira") and (letter == "g" or (letter == "P" and kind == 3 and posmod(int(p.x + p.z), 2) == 0)):
 		info = ["geladeira", Vector3(0.75, 1.6, 0.7), 0.0]
 	_trocar_por_modelo(root, info[0], info[1], info[2], p.y)
 	# Duas cadeiras em volta da mesa (só enfeite, sem colisão).
@@ -397,8 +428,8 @@ func _make_prop(p: Vector3) -> void:
 
 
 ## Esconde as peças feitas por código de `body` e põe o modelo .glb com a base no chão.
-func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: float, chao: float, deslocar := Vector3.ZERO) -> void:
-	var modelo: Node3D = preload("res://scripts/modelos.gd").criar(nome, tamanho, girar)
+func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: float, chao: float, deslocar := Vector3.ZERO, esticar := false) -> void:
+	var modelo: Node3D = preload("res://scripts/modelos.gd").criar(nome, tamanho, girar, esticar)
 	if modelo == null:
 		return
 	for n in body.get_children():
@@ -437,7 +468,8 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		leaf.position = Vector3(0, 1.05, 0.4)
 		hinge.add_child(leaf)
 		_deco(leaf, Vector3.ZERO, Vector3(0.04, 2.05, 0.8), _mat_wood)
-		_trocar_por_modelo(leaf, "porta", Vector3(0.08, 2.05, 0.8), 90.0, p.y)
+		# esticada para o tamanho exato da folha (antes encolhia e a porta ficava pequena, flutuando no vão)
+		_trocar_por_modelo(leaf, "porta", Vector3(0.06, 2.05, 0.8), 90.0, p.y, Vector3.ZERO, true)
 		var base := atan2(dir0.x, dir0.z)
 		hinge.rotation.y = base + 0.5 * PI / 2.0
 		_doors.append({"hinge": hinge, "base": base, "amount": 0.5, "near": false, "cd": 0.0, "pos": p})
@@ -642,7 +674,7 @@ static func _brick_mat() -> StandardMaterial3D:
 func _parse_map(text: String) -> void:
 	for line in text.split("\n"):
 		if line.strip_edges() != "":
-			grid.append(line)
+			grid.append(line.strip_edges()) # tira o \r do fim de linha do Windows
 	height = grid.size()
 	width = grid[0].length()
 
@@ -705,8 +737,8 @@ func _build_level() -> void:
 					_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _elevator_mat)
 				"X":
 					_exit_cells.append(c)
-				"P":
-					_make_prop(p)
+				"P", "s", "m", "e", "c", "g", "b":
+					_make_prop(c, p, tile(c))
 				"F":
 					_box(p + Vector3(0, 0.4, 0), Vector3(0.8, 0.8, 0.8), _mat_crate)
 					fuse_candidates.append(p + Vector3(0, 0.97, 0))
@@ -740,14 +772,18 @@ func _build_level() -> void:
 
 func _make_closet(c: Vector2i) -> void:
 	var p := cell_to_world(c)
-	# A porta do armário fica virada para o primeiro chão livre ao lado.
+	# A porta do armário fica virada para o chão livre, de preferência com o fundo encostado numa parede.
 	var exit := p
 	var facing := Vector3.FORWARD
+	var best := -1
 	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
-		if _walkable_char(tile(c + d)):
+		if not _walkable_char(tile(c + d)):
+			continue
+		var score := 2 if tile(c - d) == "#" else 1
+		if score > best:
+			best = score
 			exit = cell_to_world(c + d) + Vector3(0, 0.1, 0)
 			facing = Vector3(d.x, 0, d.y)
-			break
 	var body := _box(p + Vector3(0, 1.1, 0), Vector3(1.1, 2.2, 1.1), _mat_closet)
 	# Frestas na frente, para parecer um armário.
 	for i in 3:
@@ -815,6 +851,8 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.light_energy = energy
 	light.light_color = _light_color
 	light.shadow_enabled = true
+	light.shadow_bias = 0.12
+	light.shadow_normal_bias = 2.5
 	light.light_volumetric_fog_energy = 1.5
 	light.set_meta("base", energy)
 	level.add_child(light)
@@ -1364,6 +1402,29 @@ static func _dirty_mat(c: Color, dirt: float, scale: float) -> StandardMaterial3
 	m.roughness = 0.95
 	return m
 
+
+
+
+## Material com as texturas de assets/texturas (feitas por tools/make_textures.gd), tingido com a cor do andar.
+## Cada textura cobre 3 m x 3 m do mundo; nas paredes ela vai exatamente do chão ao teto.
+static func _tex_mat(nome: String, tint: Color, fallback_dirt: float, fallback_scale: float) -> StandardMaterial3D:
+	var path := "res://assets/texturas/%s_cor.png" % nome
+	if not ResourceLoader.exists(path):
+		return _dirty_mat(tint, fallback_dirt, fallback_scale)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(path)
+	m.albedo_color = Color(minf(tint.r * 1.5, 1.0), minf(tint.g * 1.5, 1.0), minf(tint.b * 1.5, 1.0))
+	var npath := "res://assets/texturas/%s_normal.png" % nome
+	if ResourceLoader.exists(npath):
+		m.normal_enabled = true
+		m.normal_texture = load(npath)
+		m.normal_scale = 0.8
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE / 3.0
+	m.uv1_world_triplanar = true # mesma altura em todas as paredes: a barra escura fica sempre a 1,1 m do chão
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.92
+	return m
 
 static func _mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

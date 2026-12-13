@@ -125,6 +125,9 @@ func _init() -> void:
 	flashlight.light_energy = 4.0
 	flashlight.light_color = Color(1.0, 0.93, 0.78)
 	flashlight.shadow_enabled = true
+	# Folga maior na sombra: no modo gráfico de PCs mais simples (OpenGL) a sombra "serrilhava" e fazia listras nas paredes.
+	flashlight.shadow_bias = 0.15
+	flashlight.shadow_normal_bias = 3.0
 	flashlight.light_volumetric_fog_energy = 2.0
 	flashlight.light_projector = _flashlight_cookie()
 	flashlight.position = Vector3(0.15, -0.15, 0.0)
