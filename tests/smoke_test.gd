@@ -258,7 +258,7 @@ func _process(delta: float) -> bool:
 			if w.floor_idx == 1 and not w.ride_active:
 				check(true, "elevador subiu para o 2º andar")
 				check(w.fuse_count == 4 and w.fuses_taken.count(true) == 0, "2º andar tem 4 disjuntores novos")
-				check(w.tile(w.world_to_cell(p.global_position)) == "X", "jogador chegou na área do elevador")
+				check(w.world_to_cell(p.global_position) in w._exit_cells and w._elev_open, "jogador continua na cabine e as portas abriram no 2º andar")
 				check(w.round_running and w.monster.state == 1, "monstro solto no 2º andar")
 				w._load_floor(2)
 				w.fuses_taken = [true, true, true]

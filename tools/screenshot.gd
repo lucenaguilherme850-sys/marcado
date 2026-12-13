@@ -5,7 +5,7 @@ extends SceneTree
 
 ## Por andar: [x, y, graus, inclinação]  (célula do mapa; 0 = norte, 90 = leste, 180 = sul)
 const SHOTS := {
-	0: [[8, 3, 90], [3, 3, 0], [12, 7, 90], [13, 11, 180], [5, 13, 90], [9, 20, 90], [20, 10, 0]],
+	0: [[41, 13, 90], [44, 13, 90], [47, 13, 270], [47, 14, 315, -10], [8, 3, 90], [3, 3, 0], [12, 7, 90]],
 	1: [[6, 12, 90], [16, 4, 0], [5, 24, 270], [10, 7, 90]],
 	2: [[17, 5, 270], [5, 6, 0], [28, 13, 90], [32, 3, 90]],
 }
@@ -57,6 +57,9 @@ func _initialize() -> void:
 		for s in SHOTS.get(f, []):
 			_shots.append([f, s])
 	_wait = 10
+	_world.fuses_taken = []
+	for k in _world.fuse_count: _world.fuses_taken.append(true)
+	_world._update_elevator(true) # portas do elevador abertas nas fotos
 
 func _process(_d: float) -> bool:
 	if _wait > 0:

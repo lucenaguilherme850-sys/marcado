@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.7.7): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.7.8): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -31,6 +31,7 @@ Protótipo em blocos cinza (versão 0.7.7): rede, fusíveis, monstro em 3D, arm�
 - Pichações nas paredes (8 a 10 por andar) com pistas e arrepios, e um "ding" quando o elevador abre.
 - Paredes de reboco pintado com barra escura, tinta descascando e manchas de umidade; piso de granilite e teto manchado (texturas em `assets/texturas`, feitas por `tools/make_textures.gd`). `tools/screenshot.gd` tira fotos do prédio para conferir.
 - Corrigido: listras pretas que apareciam nas paredes em placas de vídeo mais simples (sombra da lanterna e das lâmpadas).
+- Elevador de verdade: a cabine fica atrás das portas, dá para entrar e andar dentro. O botão e o indicador de andar ficam lá dentro. Ao apertar, as portas fecham, a cabine treme e as portas abrem no andar de cima, sem tela preta e sem teleporte (o andar novo é montado do lado de fora enquanto as portas estão fechadas). Sem energia, as portas só fecham com a cabine vazia.
 - Dificuldade: nos andares de cima o monstro anda e corre um pouco mais rápido e perde o rastro mais devagar.
 - Modelos 3D opcionais: coloque arquivos `.glb` em `assets/modelos/` (veja o LEIA-ME de lá) para trocar o monstro e os móveis.
 - História (Edifício Santa Luzia, vocês são eletricistas contratados para "mais um serviço"): 13 bilhetes espalhados pelas paredes, lidos com **E**. Cada jogador descobre o mistério em ordem, na sequência em que lê. Há dois finais no elevador: sair sem ninguém marcado, ou entrar marcado e levar o monstro junto. O texto está em `scripts/lore.gd`, fácil de editar. Tem também detalhes escondidos para descobrir jogando.

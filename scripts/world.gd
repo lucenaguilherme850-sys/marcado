@@ -11,6 +11,10 @@ extends Node3D
 const CELL := 1.5
 const WALL_H := 3.0
 const MAX_CAPTURES := 4 # o grupo perde na 4ª captura
+## Cabine do elevador: atrás da porta do meio da coluna E (x = 45), fora do mapa dos andares.
+const CAB_DOOR := Vector2i(45, 13)
+const CAB_CELLS: Array[Vector2i] = [Vector2i(46, 12), Vector2i(47, 12), Vector2i(46, 13), Vector2i(47, 13), Vector2i(46, 14), Vector2i(47, 14)]
+const CAB_H := 2.6
 
 const PLAYER_SCRIPT := preload("res://scripts/player.gd")
 const MONSTER_SCRIPT := preload("res://scripts/monster.gd")
@@ -47,6 +51,11 @@ var _doors: Array = [] # portas que balançam: {hinge, base, amount, near, cd, p
 var _elev_panels: Array[Node3D] = []
 var _elev_open := false
 var _elev_center_z := 0.0
+var _cab_light: OmniLight3D
+var _cab_button_label: Label3D
+var _cab_floor_label: Label3D
+var _cab_sound: AudioStreamPlayer3D
+var _doors_closed_for := 0.0 # sem energia e ninguém dentro: as portas fecham depois de um tempo
 
 var grid: PackedStringArray
 var width := 0
@@ -58,7 +67,8 @@ var fuse_candidates: Array[Vector3] = [] # topo de cada caixa F
 var closets: Array = [] # {pos, exit}
 var spawn_points: Array[Vector3] = []
 var _gate_bodies: Array[Node] = []
-var _exit_cells: Array[Vector2i] = []
+var _exit_cells: Array[Vector2i] = [] # dentro da cabine do elevador
+var _hall_cells: Array[Vector2i] = [] # na frente do elevador (onde se chega nos andares de cima)
 var _flicker_lights: Array[OmniLight3D] = []
 var _elevator_mat: StandardMaterial3D
 var _elevator_label: Label3D
@@ -101,6 +111,7 @@ func _init() -> void:
 	spawner.spawn_function = _spawn_player
 
 	_build_environment()
+	_build_cabin()
 	_load_floor(0)
 
 	monster = MONSTER_SCRIPT.new()
@@ -133,12 +144,12 @@ func _load_floor(i: int) -> void:
 	closets.clear()
 	spawn_points.clear()
 	_gate_bodies.clear()
-	_exit_cells.clear()
+	_exit_cells.assign(CAB_CELLS)
+	_hall_cells.clear()
 	_flicker_lights.clear()
 	_lights.clear()
 	note_nodes.clear()
 	_doors.clear()
-	_elev_panels.clear()
 	scratch_closets.clear()
 	astar = AStarGrid2D.new()
 	_door_counter = 0
@@ -578,74 +589,165 @@ func _decorate_lobby() -> void:
 	level.add_child(sign)
 
 
+## Letreiros do elevador no hall deste andar (as portas e a cabine são do prédio todo, ver _build_cabin).
 func _build_elevator() -> void:
-	var cells: Array[Vector2i] = []
-	for y in height:
-		for x in width:
-			if tile(Vector2i(x, y)) == "E":
-				cells.append(Vector2i(x, y))
-	if cells.is_empty():
-		return
-	var e := cell_to_world(cells[cells.size() / 2])
+	var e := cell_to_world(CAB_DOOR)
 	_elevator_label = Label3D.new()
-	_elevator_label.font_size = 48
+	_elevator_label.font_size = 40
 	_elevator_label.pixel_size = 0.004
 	_elevator_label.modulate = Color(1, 0.85, 0.4, 0.85)
-	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.62, 0)
+	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.72, 0)
 	_elevator_label.rotation.y = -PI / 2.0
 	level.add_child(_elevator_label)
-	# Portas de metal e indicador de andar.
-	var metal := _mat(Color(0.32, 0.33, 0.34))
-	var portas := Node3D.new()
-	portas.position = e + Vector3(-CELL / 2.0 - 0.06, 1.05, 0)
-	level.add_child(portas)
-	for sz in [-0.4, 0.4]:
-		_deco(portas, Vector3(0.03, 0, sz), Vector3(0.04, 2.1, 0.76), metal)
-	_trocar_por_modelo(portas, "elevador", Vector3(0.3, 2.1, 1.6), -90.0, e.y)
-	_elev_open = false
-	_elev_center_z = e.z
-	_elev_panels.append(portas)
-	_build_elevator_button(e)
+	# luzinha acima da porta: amarela sem energia, verde com energia
+	_deco(level, e + Vector3(-CELL / 2.0 - 0.03, 2.42, -0.55), Vector3(0.04, 0.1, 0.1), _elevator_mat)
 	_elevator_floor_label = Label3D.new()
 	_elevator_floor_label.text = str(floor_idx + 1)
-	_elevator_floor_label.font_size = 64
+	_elevator_floor_label.font_size = 48
 	_elevator_floor_label.pixel_size = 0.004
 	_elevator_floor_label.modulate = Color(0.35, 0.9, 0.4, 0.9)
-	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.05, 0)
+	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.42, 0.55)
 	_elevator_floor_label.rotation.y = -PI / 2.0
 	level.add_child(_elevator_floor_label)
+	if _cab_button_label:
+		var last := floor_idx >= FLOORS_DATA.FLOORS.size() - 1
+		_cab_button_label.text = "SAÍDA" if last else "ANDAR %d" % (floor_idx + 2)
+	if _cab_floor_label:
+		_cab_floor_label.text = str(floor_idx + 1)
 
 
-## Painel com o botão do próximo andar, ao lado das portas do elevador.
-func _build_elevator_button(e: Vector3) -> void:
+## A cabine do elevador de carga: fica atrás da porta do meio (coluna E), fora do mapa dos andares.
+## É a mesma em todos os andares (o prédio "troca" do lado de fora enquanto as portas estão fechadas).
+## Dá para entrar, andar dentro e apertar o botão no painel.
+func _build_cabin() -> void:
+	var cab := Node3D.new()
+	cab.name = "Cabine"
+	add_child(cab)
+	var x0 := CAB_CELLS[0].x * CELL
+	var x1 := (CAB_CELLS[-1].x + 1) * CELL
+	var z0 := CAB_CELLS[0].y * CELL
+	var z1 := (CAB_CELLS[-1].y + 1) * CELL
+	var cx := (x0 + x1) / 2.0
+	var cz := (z0 + z1) / 2.0
+	var sx := x1 - x0
+	var sz := z1 - z0
+	var metal := _mat(Color(0.34, 0.35, 0.36))
+	metal.metallic = 0.6
+	metal.roughness = 0.55
+	var chapa := _mat(Color(0.2, 0.2, 0.21))
+	chapa.metallic = 0.5
+	var parts := [
+		[Vector3(cx, -0.1, cz), Vector3(sx, 0.2, sz), chapa], # piso
+		[Vector3(cx, CAB_H + 0.1, cz), Vector3(sx + 0.4, 0.2, sz + 0.4), metal], # teto
+		[Vector3(cx, CAB_H / 2.0, z0 - 0.1), Vector3(sx + 0.4, CAB_H, 0.2), metal], # parede norte
+		[Vector3(cx, CAB_H / 2.0, z1 + 0.1), Vector3(sx + 0.4, CAB_H, 0.2), metal], # parede sul
+		[Vector3(x1 + 0.1, CAB_H / 2.0, cz), Vector3(0.2, CAB_H, sz), metal], # fundo
+	]
+	for part in parts:
+		var body := StaticBody3D.new()
+		body.position = part[0]
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = part[1]
+		cs.shape = bs
+		body.add_child(cs)
+		cab.add_child(body)
+		_deco(body, Vector3.ZERO, part[1], part[2])
+	# chapas de metal na parede da porta, do lado de dentro (a folha aberta some atrás delas)
+	var side := (sz - CELL) / 2.0
+	for zc in [z0 + side / 2.0, z1 - side / 2.0]:
+		_deco(cab, Vector3(x0 + 0.015, CAB_H / 2.0, zc), Vector3(0.03, CAB_H, side), metal)
+	_deco(cab, Vector3(x0 + 0.015, (2.3 + CAB_H) / 2.0, cz), Vector3(0.03, CAB_H - 2.3, CELL), metal)
+	# corrimão no fundo e nas laterais
+	_deco(cab, Vector3(x1 - 0.06, 0.95, cz), Vector3(0.05, 0.05, sz - 0.3), _mat_baseboard)
+	for z in [z0 + 0.06, z1 - 0.06]:
+		_deco(cab, Vector3(cx + 0.2, 0.95, z), Vector3(sx - 0.8, 0.05, 0.05), _mat_baseboard)
+	# luz fraca da cabine
+	_cab_light = OmniLight3D.new()
+	_cab_light.position = Vector3(cx, CAB_H - 0.15, cz)
+	_cab_light.omni_range = 4.0
+	_cab_light.light_energy = 0.7
+	_cab_light.light_color = Color(1.0, 0.92, 0.75)
+	cab.add_child(_cab_light)
+	var bulb := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.6, 0.04, 0.3)
+	bulb.mesh = bm
+	var lm := StandardMaterial3D.new()
+	lm.emission_enabled = true
+	lm.emission = Color(1.0, 0.9, 0.7)
+	bulb.material_override = lm
+	bulb.position = Vector3(0, 0.12, 0)
+	_cab_light.add_child(bulb)
+	# portas de aço que deslizam (com colisão: fechadas, ninguém entra nem sai)
+	var door_x := x0 - 0.12
+	_elev_center_z = cz
+	var portas := AnimatableBody3D.new()
+	portas.sync_to_physics = false
+	portas.position = Vector3(door_x, 1.15, cz)
+	var pcs := CollisionShape3D.new()
+	var pbs := BoxShape3D.new()
+	pbs.size = Vector3(0.1, 2.3, CELL)
+	pcs.shape = pbs
+	portas.add_child(pcs)
+	cab.add_child(portas)
+	for dz in [-0.38, 0.38]:
+		_deco(portas, Vector3(0, 0, dz), Vector3(0.06, 2.3, 0.74), metal)
+	_trocar_por_modelo(portas, "elevador", Vector3(0.12, 2.3, CELL), -90.0, 0.0, Vector3.ZERO, true)
+	_elev_panels.append(portas)
+	_elev_open = false
+	# painel com o botão, na parede norte, logo ao lado da porta
 	var root := Node3D.new()
-	root.position = e + Vector3(-CELL / 2.0 - 0.05, 1.2, -1.05)
-	root.rotation.y = -PI / 2.0
-	level.add_child(root)
-	_deco(root, Vector3(0, 0, 0), Vector3(0.34, 0.5, 0.06), _mat(Color(0.12, 0.12, 0.13)))
+	root.position = Vector3(x0 + 0.45, 1.25, z0 + 0.04)
+	cab.add_child(root)
+	_deco(root, Vector3.ZERO, Vector3(0.34, 0.55, 0.06), _mat(Color(0.12, 0.12, 0.13)))
 	_elev_button_mat = _mat(Color(0.5, 0.15, 0.1))
 	_elev_button_mat.emission_enabled = true
 	_elev_button_mat.emission = Color(0.5, 0.15, 0.1)
 	_elev_button_mat.emission_energy_multiplier = 0.8
-	_deco(root, Vector3(0, 0.05, 0.04), Vector3(0.16, 0.16, 0.05), _elev_button_mat)
-	var txt := Label3D.new()
-	var last := floor_idx >= FLOORS_DATA.FLOORS.size() - 1
-	txt.text = "SAÍDA" if last else "ANDAR %d" % (floor_idx + 2)
-	txt.font_size = 28
-	txt.pixel_size = 0.004
-	txt.position = Vector3(0, -0.17, 0.04)
-	root.add_child(txt)
+	_deco(root, Vector3(0, 0.06, 0.04), Vector3(0.16, 0.16, 0.05), _elev_button_mat)
+	_cab_button_label = Label3D.new()
+	_cab_button_label.font_size = 28
+	_cab_button_label.pixel_size = 0.004
+	_cab_button_label.position = Vector3(0, -0.17, 0.04)
+	root.add_child(_cab_button_label)
 	var area := Area3D.new()
 	area.collision_layer = 4
 	area.collision_mask = 0
 	area.set_meta("elevator_button", true)
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.5, 0.6, 0.5)
-	cs.shape = bs
-	cs.position = Vector3(0, 0, 0.2)
-	area.add_child(cs)
+	var acs := CollisionShape3D.new()
+	var abs := BoxShape3D.new()
+	abs.size = Vector3(0.5, 0.6, 0.5)
+	acs.shape = abs
+	acs.position = Vector3(0, 0, 0.2)
+	area.add_child(acs)
 	root.add_child(area)
+	# indicador de andar acima da porta, do lado de dentro
+	_cab_floor_label = Label3D.new()
+	_cab_floor_label.font_size = 72
+	_cab_floor_label.pixel_size = 0.004
+	_cab_floor_label.modulate = Color(0.35, 0.9, 0.4, 0.95)
+	_cab_floor_label.position = Vector3(x0 + 0.07, 2.45, cz)
+	_cab_floor_label.rotation.y = PI / 2.0
+	cab.add_child(_cab_floor_label)
+	var last := floor_idx >= FLOORS_DATA.FLOORS.size() - 1
+	_cab_button_label.text = "SAÍDA" if last else "ANDAR %d" % (floor_idx + 2)
+	_cab_floor_label.text = str(floor_idx + 1)
+	_cab_sound = AudioStreamPlayer3D.new()
+	_cab_sound.stream = SFX.get_sound("elevador")
+	_cab_sound.bus = "Mundo"
+	_cab_sound.unit_size = 6.0
+	_cab_sound.position = Vector3(cx, 1.5, cz)
+	cab.add_child(_cab_sound)
+
+
+## Alguém (o jogador local) está dentro da cabine?
+func _someone_in_cabin() -> bool:
+	for p in players_root.get_children():
+		if world_to_cell(p.global_position) in _exit_cells:
+			return true
+	return false
+
 
 
 static func _brick_mat() -> StandardMaterial3D:
@@ -667,6 +769,7 @@ static func _brick_mat() -> StandardMaterial3D:
 	m.uv1_scale = Vector3(1.0, 2.0, 1.0)
 	m.roughness = 1.0
 	return m
+
 
 
 # --- Mapa ---
@@ -734,9 +837,12 @@ func _build_level() -> void:
 				"G":
 					_gate_bodies.append(_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _mat_gate))
 				"E":
-					_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _elevator_mat)
+					if c == CAB_DOOR: # vão da porta do elevador, com a viga em cima
+						_box(p + Vector3(0, WALL_H - 0.35, 0), Vector3(CELL, 0.7, CELL), _mat_wall)
+					else:
+						_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _mat_wall)
 				"X":
-					_exit_cells.append(c)
+					_hall_cells.append(c)
 				"P", "s", "m", "e", "c", "g", "b":
 					_make_prop(c, p, tile(c))
 				"F":
@@ -763,7 +869,7 @@ func _build_level() -> void:
 		_decorate_lobby()
 	else:
 		# Nos outros andares todos chegam pelo elevador.
-		for c in _exit_cells:
+		for c in _hall_cells:
 			spawn_points.append(cell_to_world(c) + Vector3(0, 0.1, 0))
 		spawn_points.sort_custom(func(a, b): return a.x < b.x)
 	_build_elevator()
@@ -1030,6 +1136,7 @@ func open_gate() -> void:
 func _process(delta: float) -> void:
 	_update_lights()
 	_update_doors(delta)
+	_auto_close_elevator(delta)
 	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
 	_warn_cd -= delta
@@ -1099,49 +1206,58 @@ func restart_round() -> void:
 	start_round()
 
 
-## Elevador: todos dentro, ninguém marcado. Tela preta, barulho de máquina, e o próximo andar.
+## Elevador: todos dentro, ninguém marcado. As portas fecham, a cabine treme e sobe com todo mundo
+## dentro (dá para andar na cabine), e as portas abrem no andar de cima. Sem tela preta e sem teleporte:
+## o andar novo é montado do lado de fora enquanto as portas estão fechadas.
 func _begin_ride() -> void:
 	ride_active = true
 	monster.reset_idle(monster.position)
 	var next := floor_idx + 1
 	_ride_fx.rpc(next)
-	await get_tree().create_timer(5.5).timeout
+	await get_tree().create_timer(3.0).timeout
 	if not is_inside_tree() or ended != "":
 		ride_active = false
 		return
 	_load_floor(next)
+	start_round(false)
+	await get_tree().create_timer(3.0).timeout
+	if not is_inside_tree():
+		return
+	# Quem por algum motivo ficou fora da cabine (só em teste) vai para a frente do elevador.
 	var i := 0
 	for p in players_root.get_children():
-		p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), PI / 2.0)
+		if not world_to_cell(p.global_position) in _exit_cells:
+			p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), PI / 2.0)
 		i += 1
-	start_round(false)
 	_ride_done.rpc(next)
+	await get_tree().create_timer(1.5).timeout
 	ride_active = false
 
 
 @rpc("authority", "call_local", "reliable")
 func _ride_fx(next_floor: int) -> void:
+	ride_active = true
 	set_elevator_doors(false)
-	# O elevador treme durante a viagem.
-	for k in range(14):
-		get_tree().create_timer(0.4 + 0.35 * k).timeout.connect(func():
+	if _cab_sound:
+		_cab_sound.play()
+	# A cabine treme o tempo todo da viagem, com trancos no começo e no fim.
+	for k in range(20):
+		get_tree().create_timer(1.0 + 0.25 * k).timeout.connect(func():
 			var who := local_player()
-			if who and ride_or_tree(): who._shake = maxf(who._shake, 0.3))
+			if who and ride_or_tree(): who._shake = maxf(who._shake, 0.45 if k == 0 else 0.18))
+	# A luz da cabine pisca quando o motor pega.
+	if _cab_light:
+		var tw := create_tween()
+		for k in 6:
+			tw.tween_property(_cab_light, "light_energy", 0.15, 0.06).set_delay(0.25 if k == 0 else 0.5)
+			tw.tween_property(_cab_light, "light_energy", 0.7, 0.08)
+	get_tree().create_timer(3.5).timeout.connect(func():
+		if _cab_floor_label: _cab_floor_label.text = str(next_floor + 1))
 	var lines: Array = LORE.RIDE_LINES[mini(next_floor - 1, LORE.RIDE_LINES.size() - 1)]
-	var scene := CUTSCENE.play(self, lines, {"keep_until_done": true, "sound": SFX.get_sound("elevador")})
-	if scene == null:
-		# Sem cena: só tela preta e o barulho do elevador.
-		var me := local_player()
-		if me and me.hud:
-			me.hud.fade_to(1.0, 1.0)
-			me.hud.set_center("O elevador sobe...\n%s" % FLOORS_DATA.FLOORS[next_floor].name)
-		var a := AudioStreamPlayer.new()
-		a.stream = SFX.get_sound("elevador")
-		a.bus = "Mundo"
-		a.volume_db = -4.0
-		add_child(a)
-		a.play()
-		a.finished.connect(a.queue_free)
+	for k in lines.size():
+		get_tree().create_timer(1.2 + 1.7 * k).timeout.connect(func():
+			var me := local_player()
+			if me and ride_or_tree(): me.show_message(lines[k], 2.0))
 
 
 func ride_or_tree() -> bool:
@@ -1150,15 +1266,14 @@ func ride_or_tree() -> bool:
 
 @rpc("authority", "call_local", "reliable")
 func _ride_done(next_floor: int) -> void:
-	if is_instance_valid(CUTSCENE.current):
-		CUTSCENE.current.finish()
 	var me := local_player()
-	if me and me.hud:
-		me.hud.fade_to(0.0, 1.5)
-		me.hud.set_center("")
+	if me:
 		me._shake = 0.6 # tranco do elevador parando
 		me.show_message(LORE.FLOOR_INTRO[mini(next_floor, LORE.FLOOR_INTRO.size() - 1)], 7.0)
-	get_tree().create_timer(1.2).timeout.connect(func(): set_elevator_doors(true))
+	_doors_closed_for = 0.0
+	get_tree().create_timer(0.8).timeout.connect(func():
+		set_elevator_doors(true)
+		get_tree().create_timer(1.5).timeout.connect(func(): ride_active = false))
 
 
 func on_player_caught(peer: int) -> void:
@@ -1216,7 +1331,9 @@ func set_elevator_doors(open: bool) -> void:
 
 
 func _update_elevator(open: bool) -> void:
-	set_elevator_doors(open)
+	# Sem energia, as portas só fecham com a cabine vazia (ninguém fica preso lá dentro).
+	if open or (not ride_active and not _someone_in_cabin()):
+		set_elevator_doors(open)
 	_elevator_mat.albedo_color = Color(0.3, 0.7, 0.35) if open else Color(0.55, 0.5, 0.25)
 	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS E APERTEM O BOTÃO\n(sem ninguém marcado)" if open else "ELEVADOR DE CARGA\nsem energia"
 
@@ -1431,3 +1548,16 @@ static func _mat(c: Color) -> StandardMaterial3D:
 	m.albedo_color = c
 	m.roughness = 0.95
 	return m
+
+
+## Depois de chegar num andar sem energia, as portas do elevador fecham sozinhas quando a cabine esvazia.
+func _auto_close_elevator(delta: float) -> void:
+	if not _elev_open or ride_active or fuse_count <= 0 or fuses_taken.count(true) == fuse_count:
+		_doors_closed_for = 0.0
+		return
+	if _someone_in_cabin():
+		_doors_closed_for = 0.0
+		return
+	_doors_closed_for += delta
+	if _doors_closed_for > 2.5:
+		set_elevator_doors(false)
