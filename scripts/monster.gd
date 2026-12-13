@@ -44,6 +44,7 @@ var rig: Node3D
 var _speed := 0.0
 var shape: CollisionShape3D
 var look_area: Area3D
+var cling_glow: OmniLight3D
 var scream_player: AudioStreamPlayer3D
 var breath_player: AudioStreamPlayer3D
 var skitter_player: AudioStreamPlayer3D
@@ -67,6 +68,14 @@ func _init() -> void:
 	add_child(visual)
 	rig = preload("res://scripts/monster_rig.gd").new()
 	visual.add_child(rig)
+	# Brilho pálido quando grudado na parede: o corpo inteiro aparece, não só a parte da lanterna.
+	cling_glow = OmniLight3D.new()
+	cling_glow.light_color = Color(0.75, 0.85, 1.0)
+	cling_glow.light_energy = 0.0
+	cling_glow.omni_range = 5.0
+	cling_glow.shadow_enabled = false
+	cling_glow.position = Vector3(0, 1.4, -1.5)
+	visual.add_child(cling_glow)
 
 	# Área usada para saber se alguém está olhando para ele (funciona até grudado na parede).
 	look_area = Area3D.new()
@@ -414,8 +423,11 @@ func look_point() -> Vector3:
 func _update_visual_pose() -> void:
 	# Grudado: deitado de lado na parede, de braços abertos, mais alto. Andando: em pé.
 	if state == State.CLING:
-		rig.rotation.z = PI / 2.0
-		rig.position = Vector3(0, CLING_HEIGHT, -0.15)
+		# Em pé, de frente para o corredor, braços e pernas abertos contra a parede: aparece inteiro.
+		rig.rotation.z = 0.0
+		rig.position = Vector3(0, 1.28, -0.2)
+		cling_glow.light_energy = 1.2 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
 	else:
 		rig.rotation.z = 0.0
 		rig.position = Vector3(0, 1.2, 0)
+		cling_glow.light_energy = 0.0

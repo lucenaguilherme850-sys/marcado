@@ -67,6 +67,7 @@ var _shake := 0.0
 var _aim_fuse := -1
 var _aim_closet := -1
 var _aim_note := -1
+var _aim_inspect := ""
 var notes_seen: Dictionary = {} # bilhete -> capítulo da história (ordem em que EU li)
 var _scratch_told := false
 var _closet := -1
@@ -181,7 +182,7 @@ func _ready() -> void:
 		_add_dust()
 		var w := _world()
 		if w:
-			on_round_state(w.fuses_taken.count(true), w.captures, w.MAX_CAPTURES, w.ended)
+			on_round_state(w.fuses_taken.count(true), w.captures, w.MAX_CAPTURES, w.ended, w.fuse_count, w.FLOORS_DATA.FLOORS[w.floor_idx].label, w.FLOORS_DATA.FLOORS[w.floor_idx].name)
 
 
 func _input(event: InputEvent) -> void:
@@ -235,7 +236,9 @@ func _interact() -> void:
 		velocity = Vector3.ZERO
 		_closet = -1
 		return
-	if _aim_note >= 0:
+	if _aim_inspect != "":
+		show_message(_aim_inspect, 5.0)
+	elif _aim_note >= 0:
 		_read_note(w, _aim_note)
 	elif hud and hud.note_open():
 		hud.hide_note()
@@ -253,15 +256,16 @@ func _interact() -> void:
 
 ## Lê um bilhete: o capítulo depende de quantos eu já li, então a história aparece em ordem.
 func _read_note(w: Node, index: int) -> void:
-	if not notes_seen.has(index):
-		notes_seen[index] = notes_seen.size()
+	var key: int = w.floor_idx * 100 + index
+	if not notes_seen.has(key):
+		notes_seen[key] = notes_seen.size()
 	var names: Array = Net.players.values()
 	var who := "alguém"
 	if names.size() > 0:
 		who = str(names[randi() % names.size()])
-	hud.show_note(w.LORE.note_text(int(notes_seen[index]), who))
+	hud.show_note(w.LORE.note_text(int(notes_seen[key]), who))
 	w.on_note_read(notes_seen.size())
-	if notes_seen.size() == w.NOTE_COUNT:
+	if notes_seen.size() == w.total_notes():
 		show_message(w.LORE.ALL_READ, 5.0)
 
 
@@ -419,6 +423,7 @@ func _look_kind() -> int:
 		return 0
 	var q := PhysicsRayQueryParameters3D.create(from, target)
 	q.collide_with_areas = true
+	q.collision_mask = 1 | 2 # paredes e monstro (bilhetes e armários não bloqueiam o olhar)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty() or (hit.collider != m and hit.collider != m.look_area):
@@ -431,6 +436,7 @@ func _update_aim() -> void:
 	_aim_fuse = -1
 	_aim_closet = -1
 	_aim_note = -1
+	_aim_inspect = ""
 	var key := Settings.bind_text("interact")
 	if is_hidden:
 		if hud:
@@ -448,12 +454,16 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("inspect"):
+		_aim_inspect = hit.collider.get_meta("inspect")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("note_index"):
 		_aim_note = hit.collider.get_meta("note_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_note >= 0:
+		if _aim_inspect != "":
+			hud.set_prompt("%s  examinar" % key)
+		elif _aim_note >= 0:
 			hud.set_prompt("%s  ler bilhete" % key)
 		elif _aim_fuse >= 0:
 			hud.set_prompt("%s  pegar fusível" % key)
@@ -466,7 +476,7 @@ func _update_aim() -> void:
 # --- Chamado pelo mundo e pelo monstro ---
 
 @rpc("any_peer", "call_local", "reliable")
-func teleport(pos: Vector3) -> void:
+func teleport(pos: Vector3, yaw := -1.5707963) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 1 and sender != 0:
 		return
@@ -475,7 +485,7 @@ func teleport(pos: Vector3) -> void:
 		_closet = -1
 		global_position = pos
 		velocity = Vector3.ZERO
-		rotation.y = -PI / 2.0
+		rotation.y = yaw
 		head_pitch = 0.0
 		stamina = STAMINA_MAX
 		exhausted = false
@@ -519,10 +529,10 @@ func on_unmarked(reason: String) -> void:
 		show_message("Você despistou o monstro.", 2.5)
 
 
-func on_round_state(found: int, caps: int, max_caps: int, end_result: String) -> void:
+func on_round_state(found: int, caps: int, max_caps: int, end_result: String, total := 5, label := "FUSÍVEIS", floor_name := "1º ANDAR") -> void:
 	if not hud:
 		return
-	hud.set_fuses(found)
+	hud.set_fuses(found, total, label, floor_name)
 	hud.set_captures(caps, max_caps)
 	var lore := preload("res://scripts/lore.gd")
 	var again := "\n\nAnfitrião: aperte R para jogar de novo"

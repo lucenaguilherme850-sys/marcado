@@ -199,53 +199,82 @@ func _process(delta: float) -> bool:
 				check(false, "monstro desistir do escondido (estado=%d)" % m.state)
 				quit(1)
 		15:
-			# História: 8 bilhetes, capítulos em ordem de leitura, releitura mantém o capítulo.
-			check(w.note_nodes.size() == w.NOTE_COUNT, "8 bilhetes espalhados pelo prédio")
-			p.global_position = w.note_nodes[5].global_position + Vector3(0, 0, 0)
+			# História: bilhetes do 1º andar, capítulos em ordem de leitura, releitura mantém o capítulo.
+			check(w.note_nodes.size() == 5, "5 bilhetes espalhados pelo 1º andar")
+			p.global_position = w.note_nodes[3].global_position
 			p._aim_closet = -1
 			p._aim_fuse = -1
-			p._aim_note = 5
+			p._aim_note = 3
 			p._interact()
-			check(p.hud.note_open() and p.notes_seen[5] == 0, "ler o 1º bilhete abre o capítulo 1")
+			check(p.hud.note_open() and p.notes_seen[3] == 0, "ler o 1º bilhete abre o capítulo 1")
 			p._aim_note = 2
 			p._interact()
 			check(p.notes_seen[2] == 1, "2º bilhete lido vira o capítulo 2")
-			p._aim_note = 5
+			p._aim_note = 3
 			p._interact()
-			check(p.notes_seen[5] == 0 and p.notes_seen.size() == 2, "reler não muda o capítulo")
+			check(p.notes_seen[3] == 0 and p.notes_seen.size() == 2, "reler não muda o capítulo")
 			p._aim_note = -1
 			p._interact()
 			check(not p.hud.note_open(), "E fecha o bilhete")
-			for i in w.NOTE_COUNT:
+			for i in w.note_nodes.size():
 				p._aim_note = i
 				p._interact()
-			check(p.notes_seen.size() == w.NOTE_COUNT, "todos os bilhetes lidos")
+			check(p.notes_seen.size() == 5, "todos os bilhetes do andar lidos")
 			check(w._phone_in > 0.0, "telefone vai tocar depois do 4º bilhete")
-			# Final bom: todos no elevador, ninguém marcado.
+			# Escada lacrada: examinar mostra texto.
+			p._aim_note = -1
+			p._aim_inspect = "teste"
+			p._interact()
+			check(p.hud._message.text == "teste", "examinar a escada mostra o texto")
+			p._aim_inspect = ""
+			# Elevador com alguém marcado não sobe.
 			w.fuses_taken = [true, true, true, true, true]
 			w.ended = ""
 			w.round_running = true
-			w.monster.marked_peer = 0
+			w.monster.marked_peer = 1
 			w.monster.state = 0
 			step = 16
 			t = 0.0
 		16:
-			for q in w.players_root.get_children():
-				q.global_position = w.cell_to_world(w._exit_cells[0]) + Vector3(0, 0.1, 0)
+			_all_to_elevator()
+			if t > 2.5:
+				check(w.floor_idx == 0 and not w.ride_active, "elevador não sobe com alguém marcado")
+				w.monster.marked_peer = 0
+				step = 17
+				t = 0.0
+		17:
+			_all_to_elevator()
+			if w.floor_idx == 1 and not w.ride_active:
+				check(true, "elevador subiu para o 2º andar")
+				check(w.fuse_count == 4 and w.fuses_taken.count(true) == 0, "2º andar tem 4 disjuntores novos")
+				check(w.tile(w.world_to_cell(p.global_position)) == "X", "jogador chegou na área do elevador")
+				check(w.round_running and w.monster.state == 1, "monstro solto no 2º andar")
+				w._load_floor(2)
+				w.fuses_taken = [true, true, true]
+				w.ended = ""
+				w.round_running = true
+				w.monster.marked_peer = 0
+				w.monster.state = 0
+				step = 18
+				t = 0.0
+			elif t > 12.0:
+				check(false, "elevador subir (andar=%d, viagem=%s)" % [w.floor_idx, w.ride_active])
+				quit(1)
+		18:
+			_all_to_elevator()
 			if w.ended != "":
-				check(w.ended == "win", "final bom: elevador sem marcado = win (veio %s)" % w.ended)
+				check(w.ended == "win", "final bom no último andar (veio %s)" % w.ended)
 				w.ended = ""
 				w.round_running = true
 				w.monster.marked_peer = 1
 				w.monster.state = 0
-				step = 17
+				step = 19
 				t = 0.0
 			elif t > 4.0:
 				check(false, "final bom não aconteceu")
 				quit(1)
-		17:
-			for q in w.players_root.get_children():
-				q.global_position = w.cell_to_world(w._exit_cells[0]) + Vector3(0, 0.1, 0)
+		19:
+			_all_to_elevator()
 			if w.ended != "":
 				check(w.ended == "bad", "final ruim: entrar marcado = bad (veio %s)" % w.ended)
 				print("RESULTADO: ", "TUDO OK" if ok else "COM FALHAS")
@@ -254,3 +283,8 @@ func _process(delta: float) -> bool:
 				check(false, "final ruim não aconteceu")
 				quit(1)
 	return false
+
+
+func _all_to_elevator() -> void:
+	for q in w.players_root.get_children():
+		q.global_position = w.cell_to_world(w._exit_cells[0]) + Vector3(0, 0.1, 0)

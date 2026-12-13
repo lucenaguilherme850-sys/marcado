@@ -9,6 +9,7 @@ extends Node
 ##   --solo            permite começar com menos de 4 (só para testar)
 ##   --autostart       o anfitrião começa sozinho quando puder
 ##   --quit-after=N    fecha depois de N segundos (testes automáticos)
+##   --ride-after=N    (anfitrião) faz o elevador subir depois de N segundos (teste)
 
 const WORLD_SCRIPT := preload("res://scripts/world.gd")
 
@@ -43,6 +44,10 @@ func _handle_cmdline() -> void:
 			_solo_check.button_pressed = true
 		elif arg == "--autostart":
 			_autostart = true
+		elif arg.begins_with("--ride-after="):
+			get_tree().create_timer(float(arg.get_slice("=", 1))).timeout.connect(func():
+				if world and Net.is_host():
+					world._begin_ride())
 		elif arg.begins_with("--quit-after="):
 			get_tree().create_timer(float(arg.get_slice("=", 1))).timeout.connect(_quit_with_report)
 	for arg in OS.get_cmdline_user_args():
@@ -55,9 +60,9 @@ func _handle_cmdline() -> void:
 
 func _quit_with_report() -> void:
 	var count: int = world.players_root.get_child_count() if world else 0
-	print("[TESTE] id=%d jogadores_na_lista=%d bonecos_no_mapa=%d partida_iniciada=%s" % [
+	print("[TESTE] id=%d jogadores_na_lista=%d bonecos_no_mapa=%d partida_iniciada=%s andar=%d" % [
 		multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0,
-		Net.player_count(), count, match_started])
+		Net.player_count(), count, match_started, world.floor_idx if world else -1])
 	get_tree().quit()
 
 

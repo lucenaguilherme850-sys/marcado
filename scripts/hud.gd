@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## HUD simples: 5 fusíveis no topo (como objetivo), mira e barra de estamina.
 
-const FUSE_COUNT := 5
+const FUSE_COUNT := 6 # máximo de caixinhas na tela
 
 var _fuse_boxes: Array[ColorRect] = []
 var _stamina_bar: ColorRect
@@ -24,6 +24,7 @@ var _vig_strength := 0.0
 var _note_panel: PanelContainer
 var _note_label: Label
 var _note_time := 0.0
+var _fade: ColorRect
 
 
 func _ready() -> void:
@@ -51,7 +52,7 @@ func _ready() -> void:
 
 	_fuse_label = Label.new()
 	_fuse_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_fuse_label.text = "FUSÍVEIS 0/%d" % FUSE_COUNT
+	_fuse_label.text = "1º ANDAR  |  FUSÍVEIS 0/5"
 	top.add_child(_fuse_label)
 
 	# Mira: um ponto pequeno no centro.
@@ -198,10 +199,24 @@ func set_stamina(ratio: float, exhausted: bool) -> void:
 	_stamina_bg.visible = ratio < 0.999
 
 
-func set_fuses(found: int) -> void:
+func set_fuses(found: int, total := 5, label := "FUSÍVEIS", floor_name := "1º ANDAR") -> void:
 	for i in FUSE_COUNT:
+		_fuse_boxes[i].visible = i < total
 		_fuse_boxes[i].color = Color(0.95, 0.8, 0.3) if i < found else Color(0.25, 0.25, 0.25)
-	_fuse_label.text = "FUSÍVEIS %d/%d" % [found, FUSE_COUNT]
+	_fuse_label.text = "%s  |  %s %d/%d" % [floor_name, label, found, total]
+
+
+## Tela preta (viagem de elevador): 1.0 escurece, 0.0 clareia.
+func fade_to(alpha: float, secs: float) -> void:
+	if _fade == null:
+		_fade = ColorRect.new()
+		_fade.color = Color.BLACK
+		_fade.modulate.a = 0.0
+		_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_fade)
+		move_child(_fade, 0) # fica atrás dos textos do HUD, na frente do jogo
+	create_tween().tween_property(_fade, "modulate:a", alpha, secs)
 
 
 func _ignore_mouse(node: Node) -> void:

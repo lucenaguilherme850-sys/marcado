@@ -1,63 +1,43 @@
 extends Node3D
-## O andar do prédio, montado a partir de um mapa em texto (MAP).
-## Para mudar o mapa, edite o desenho abaixo. Cada caractere é um quadrado de 1,5 m:
+## O prédio: cada andar é montado a partir de um mapa em texto (scripts/floors.gd).
+## Cada caractere é um quadrado de 1,5 m:
 ##   #  parede            .  chão              S  saguão (onde todos nascem)
 ##   G  portão do saguão  D  porta             E  elevador (saída)
 ##   X  área do elevador  P  móvel             F  caixa onde pode haver fusível
 ##   H  armário (esconderijo)                  L  lâmpada no teto
+##   T  escada lacrada com tijolos
 
-const MAP := """
-##############################################
-###########.P.F.P#...F..####F......#PP.F..####
-###########...P..#....P.####....P..#......####
-###########.....H#HP..P.####......H#.P...H####
-###########......#......####.......#......####
-#############D######D##########D######D#######
-########....L.................H.......L......#
-########....H.......L.........L..............#
-########..###D######D####..####D######D####..#
-########..#......#......#..#.......#......#.H#
-#SSSSSS#L.#HP....#P..P.H#L.#....P..#.P...P#..#
-#SSSSSS#..#.P....#......#..#H......#....PH#..#
-#SSSSSSG..#...FP.#P..F..#..#....FP.#F.....#XXE
-#SSSSSSG..###############H.################XXE
-#SSSSSSG..#.P.F..#...PPF#..#.PP...F#F....P#XXE
-#SSSSSS#..#.....H#......#..#.......#H..PP.#..#
-#SSSSSS#.H#....PP#H..P..#.L#HP.....#......#.L#
-########..#......#......#..#.......#......#..#
-########..###D######D####..####D######D####..#
-########........H...L...........L............#
-########....L.....................H.....L....#
-#############D######D##########D######D#######
-###########......#......####.......#......####
-###########.....H#.....H####.......#.P....####
-###########.P...P#...P..####......H#H...P.####
-###########.P...F#...FPP####F...P..#....PF####
-##############################################
-"""
 
 const CELL := 1.5
 const WALL_H := 3.0
-const FUSE_COUNT := 5
 const MAX_CAPTURES := 4 # o grupo perde na 4ª captura
-const MONSTER_START_CELL := Vector2i(40, 7)
 
 const PLAYER_SCRIPT := preload("res://scripts/player.gd")
 const MONSTER_SCRIPT := preload("res://scripts/monster.gd")
 const SFX := preload("res://scripts/sfx.gd")
 const LORE := preload("res://scripts/lore.gd")
-const NOTE_COUNT := 8
+const FLOORS_DATA := preload("res://scripts/floors.gd")
 
 var players_root: Node3D
 var spawner: MultiplayerSpawner
 var monster: CharacterBody3D
 
 # Estado da rodada (o anfitrião decide, todos recebem)
-var fuses_taken: Array = [false, false, false, false, false]
+var fuses_taken: Array = []
 var fuse_cells: Array = [] # índice da caixa (candidato) de cada fusível nesta rodada
 var captures := 0
 var ended := "" # "", "win" ou "lose"
 var round_running := false
+var floor_idx := 0
+var fuse_count := 5
+var level: Node3D # tudo que muda de andar para andar fica aqui dentro
+var gate_opened := false
+var ride_active := false
+var monster_start_cell := Vector2i(40, 7)
+var _dead_lights := 0.15
+var _door_counter := 0
+var _warn_cd := 0.0
+var _elevator_floor_label: Label3D
 
 var grid: PackedStringArray
 var width := 0
@@ -90,6 +70,11 @@ var _mat_prop := _mat(Color(0.35, 0.32, 0.28))
 var _mat_crate := _mat(Color(0.33, 0.28, 0.2))
 var _mat_closet := _mat(Color(0.25, 0.18, 0.12))
 var _mat_gate := _mat(Color(0.5, 0.15, 0.12))
+var _mat_fabric := _dirty_mat(Color(0.3, 0.22, 0.2), 0.5, 2.0)
+var _mat_wood := _dirty_mat(Color(0.28, 0.2, 0.13), 0.5, 2.0)
+var _mat_cardboard := _dirty_mat(Color(0.45, 0.36, 0.22), 0.4, 2.0)
+var _mat_linen := _dirty_mat(Color(0.55, 0.53, 0.48), 0.5, 2.0)
+var _mat_brick := _brick_mat()
 
 
 func _init() -> void:
@@ -105,20 +90,12 @@ func _init() -> void:
 	spawner.spawn_limit = 6
 	spawner.spawn_function = _spawn_player
 
-	_rng.seed = 1234 # mesmo mapa em todos os computadores
-	_parse_map()
 	_build_environment()
-	_build_level()
-	_build_nav()
-	_build_notes()
-
-	for i in FUSE_COUNT:
-		fuse_nodes.append(_make_fuse(i))
-		fuse_cells.append(i)
+	_load_floor(0)
 
 	monster = MONSTER_SCRIPT.new()
 	monster.world = self
-	monster.position = cell_to_world(MONSTER_START_CELL)
+	monster.position = cell_to_world(monster_start_cell)
 	add_child(monster)
 
 	var amb := AudioStreamPlayer.new()
@@ -129,12 +106,64 @@ func _init() -> void:
 	add_child(amb)
 
 
+## Monta um andar do zero (mesmo resultado em todos os computadores).
+func _load_floor(i: int) -> void:
+	floor_idx = i
+	var data: Dictionary = FLOORS_DATA.FLOORS[i]
+	if level:
+		level.name = "AndarAntigo"
+		level.queue_free()
+	level = Node3D.new()
+	level.name = "Level"
+	add_child(level)
+	grid = PackedStringArray()
+	cling_spots.clear()
+	fuse_nodes.clear()
+	fuse_candidates.clear()
+	closets.clear()
+	spawn_points.clear()
+	_gate_bodies.clear()
+	_exit_cells.clear()
+	_flicker_lights.clear()
+	_lights.clear()
+	note_nodes.clear()
+	scratch_closets.clear()
+	astar = AStarGrid2D.new()
+	_door_counter = 0
+	_phone_in = -1.0
+	fuse_count = data.fuses
+	monster_start_cell = data.monster_start
+	_dead_lights = data.dead_lights
+	fuses_taken = []
+	fuse_cells = []
+	_rng.seed = 1234 + i * 977
+	_parse_map(data.map)
+	_build_level()
+	_build_nav()
+	_build_notes()
+	for k in fuse_count:
+		fuse_nodes.append(_make_fuse(k))
+		fuse_cells.append(k)
+		fuses_taken.append(false)
+	if i == 0 and gate_opened:
+		open_gate()
+	_update_elevator(false)
+
+
+func total_notes() -> int:
+	var n := 0
+	for f in FLOORS_DATA.FLOORS:
+		n += int(f.notes)
+	return n
+
+
 # --- Bilhetes da história ---
 
 func _build_notes() -> void:
 	# Escolhe 8 paredes bem espalhadas (sempre as mesmas, em todos os computadores).
 	var r := RandomNumberGenerator.new()
-	r.seed = 4242
+	r.seed = 4242 + floor_idx
+	var note_count: int = FLOORS_DATA.FLOORS[floor_idx].notes
 	var order := range(cling_spots.size())
 	for i in range(order.size() - 1, 0, -1):
 		var j := r.randi_range(0, i)
@@ -144,7 +173,7 @@ func _build_notes() -> void:
 	var picked: Array[Vector3] = []
 	for min_dist in [16.0, 11.0, 7.0, 3.0]:
 		for idx in order:
-			if note_nodes.size() >= NOTE_COUNT:
+			if note_nodes.size() >= note_count:
 				break
 			var spot: Dictionary = cling_spots[idx]
 			var ok := true
@@ -156,7 +185,7 @@ func _build_notes() -> void:
 				picked.append(spot.stand)
 				note_nodes.append(_make_note(note_nodes.size(), spot))
 	# Alguns armários têm riscos na madeira (a pista dos dias contados).
-	for k in [3, 11, 19]:
+	for k in [3, 8, 14]:
 		if k < closets.size():
 			scratch_closets.append(k)
 
@@ -168,7 +197,7 @@ func _make_note(i: int, spot: Dictionary) -> Node3D:
 	var normal: Vector3 = spot.normal
 	n.position = spot.pos + normal * 0.03 + Vector3(0, 1.3 - spot.pos.y, 0)
 	n.basis = Basis.looking_at(-normal, Vector3.UP)
-	add_child(n)
+	level.add_child(n)
 	n.rotate_object_local(Vector3(0, 0, 1), randf_range(-0.12, 0.12))
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.6, 0.55, 0.4)
@@ -211,7 +240,7 @@ func _update_phone(delta: float, me: Node3D) -> void:
 	# Toca dentro da parede do bilhete não lido mais próximo (ou de qualquer um).
 	var best: Node3D = null
 	for n in note_nodes:
-		if me.notes_seen.has(int(n.get_meta("note_index"))):
+		if me.notes_seen.has(floor_idx * 100 + int(n.get_meta("note_index"))):
 			continue
 		if best == null or n.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position):
 			best = n
@@ -229,10 +258,204 @@ func _update_phone(delta: float, me: Node3D) -> void:
 	me.show_message("Um telefone toca dentro da parede...", 3.0)
 
 
+# --- Decoração e peças do cenário ---
+
+func _deco(parent: Node3D, local_pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	m.material_override = material
+	m.position = local_pos
+	parent.add_child(m)
+	return m
+
+
+func _solid(center: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = center
+	var shape := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	shape.shape = bs
+	body.add_child(shape)
+	level.add_child(body)
+	return body
+
+
+func _make_prop(p: Vector3) -> void:
+	var kind := _rng.randi() % 5
+	var yaw := float(_rng.randi() % 4) * PI / 2.0 + _rng.randf_range(-0.12, 0.12)
+	var root: StaticBody3D
+	match kind:
+		0: # sofá
+			root = _solid(p + Vector3(0, 0.3, 0), Vector3(1.3, 0.6, 0.7))
+			_deco(root, Vector3(0, -0.05, 0), Vector3(1.3, 0.45, 0.65), _mat_fabric)
+			_deco(root, Vector3(0, 0.12, 0.28), Vector3(1.3, 0.5, 0.14), _mat_fabric)
+			_deco(root, Vector3(-0.6, 0.05, 0), Vector3(0.14, 0.4, 0.65), _mat_fabric)
+			_deco(root, Vector3(0.6, 0.05, 0), Vector3(0.14, 0.4, 0.65), _mat_fabric)
+		1: # mesa com pernas
+			root = _solid(p + Vector3(0, 0.38, 0), Vector3(1.0, 0.76, 0.7))
+			_deco(root, Vector3(0, 0.35, 0), Vector3(1.05, 0.06, 0.75), _mat_wood)
+			for sx in [-0.45, 0.45]:
+				for sz in [-0.3, 0.3]:
+					_deco(root, Vector3(sx, -0.03, sz), Vector3(0.06, 0.7, 0.06), _mat_wood)
+		2: # estante alta
+			root = _solid(p + Vector3(0, 0.95, 0), Vector3(0.5, 1.9, 1.0))
+			_deco(root, Vector3.ZERO, Vector3(0.5, 1.9, 1.0), _mat_wood)
+			for k in 5:
+				_deco(root, Vector3(0.26, -0.8 + k * 0.4, 0), Vector3(0.02, 0.05, 0.96), _mat_prop)
+		3: # pilha de caixas de papelão
+			root = _solid(p + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0))
+			_deco(root, Vector3(-0.1, -0.2, 0.05), Vector3(0.8, 0.6, 0.8), _mat_cardboard)
+			_deco(root, Vector3(0.15, 0.25, -0.1), Vector3(0.55, 0.4, 0.6), _mat_cardboard)
+			_deco(root, Vector3(-0.2, 0.3, 0.2), Vector3(0.4, 0.35, 0.4), _mat_cardboard)
+		_: # cama velha
+			root = _solid(p + Vector3(0, 0.25, 0), Vector3(0.95, 0.5, 1.4))
+			_deco(root, Vector3(0, -0.1, 0), Vector3(0.95, 0.25, 1.4), _mat_wood)
+			_deco(root, Vector3(0, 0.08, 0.05), Vector3(0.88, 0.14, 1.28), _mat_linen)
+			_deco(root, Vector3(0, 0.2, -0.5), Vector3(0.5, 0.12, 0.28), _mat_linen)
+	root.rotation.y = yaw
+
+
+func _decorate_door(c: Vector2i, p: Vector3) -> void:
+	_door_counter += 1
+	var sides: Array[Vector2i] = []
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		if _walkable_char(tile(c + d)):
+			sides.append(d)
+	for d in sides:
+		var dir := Vector3(d.x, 0, d.y)
+		var lbl := Label3D.new()
+		lbl.text = "%d%02d" % [floor_idx + 1, _door_counter]
+		lbl.font_size = 40
+		lbl.pixel_size = 0.004
+		lbl.modulate = Color(0.85, 0.78, 0.55, 0.8)
+		lbl.position = p + dir * (CELL / 2.0 + 0.01) + Vector3(0, 2.65, 0)
+		lbl.rotation.y = atan2(dir.x, dir.z)
+		level.add_child(lbl)
+	if not sides.is_empty():
+		# folha da porta, aberta de lado
+		var dir0 := Vector3(sides[0].x, 0, sides[0].y)
+		var perp := Vector3(-dir0.z, 0, dir0.x)
+		var leaf := _deco(level, p + perp * 0.66 + dir0 * 0.4 + Vector3(0, 1.05, 0), Vector3(0.04, 2.05, 0.8), _mat_wood)
+		leaf.rotation.y = atan2(dir0.x, dir0.z)
+
+
+func _make_stairs(c: Vector2i, p: Vector3) -> void:
+	_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _mat_wall)
+	var dir := Vector3(0, 0, 1)
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		if _walkable_char(tile(c + d)):
+			dir = Vector3(d.x, 0, d.y)
+			break
+	var root := Node3D.new()
+	root.position = p + dir * (CELL / 2.0)
+	root.rotation.y = atan2(dir.x, dir.z)
+	level.add_child(root)
+	_deco(root, Vector3(0, 1.15, 0.04), Vector3(1.3, 2.3, 0.1), _mat_closet)
+	_deco(root, Vector3(0, 1.05, 0.1), Vector3(1.05, 2.1, 0.08), _mat_brick)
+	var sign := Label3D.new()
+	sign.text = "ESCADA\nINTERDITADA"
+	sign.font_size = 40
+	sign.pixel_size = 0.004
+	sign.modulate = Color(0.9, 0.25, 0.2, 0.85)
+	sign.position = Vector3(0, 2.62, 0.14)
+	root.add_child(sign)
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("inspect", LORE.STAIR_TEXTS[mini(floor_idx, LORE.STAIR_TEXTS.size() - 1)])
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.4, 2.4, 0.5)
+	cs.shape = bs
+	cs.position = Vector3(0, 1.2, 0.3)
+	area.add_child(cs)
+	root.add_child(area)
+	# Luz fraca em cima, para os tijolos aparecerem de longe.
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 2.0, 0.7)
+	glow.omni_range = 2.2
+	glow.light_energy = 0.12
+	glow.light_color = Color(1.0, 0.6, 0.45)
+	root.add_child(glow)
+
+
+func _decorate_lobby() -> void:
+	# Balcão da portaria, caixas de correio, tapete e a placa do prédio.
+	var desk := _solid(Vector3(3.3, 0.5, 20.25), Vector3(0.7, 1.0, 3.6))
+	_deco(desk, Vector3.ZERO, Vector3(0.7, 1.0, 3.6), _mat_wood)
+	_deco(desk, Vector3(0, 0.52, 0), Vector3(0.85, 0.05, 3.75), _mat_prop)
+	for row in 2:
+		for col in 9:
+			_deco(level, Vector3(1.56, 1.15 + row * 0.22, 17.7 + col * 0.36), Vector3(0.06, 0.18, 0.3), _mat_prop)
+	_deco(level, Vector3(6.6, 0.012, 20.25), Vector3(3.4, 0.02, 5.0), _mat_gate)
+	var sign := Label3D.new()
+	sign.text = "EDIFÍCIO SANTA LUZIA\nsíndica: Dona Celina"
+	sign.font_size = 56
+	sign.pixel_size = 0.004
+	sign.modulate = Color(0.95, 0.85, 0.55, 0.85)
+	sign.position = Vector3(10.45, 2.45, 20.25)
+	sign.rotation.y = -PI / 2.0
+	level.add_child(sign)
+
+
+func _build_elevator() -> void:
+	var cells: Array[Vector2i] = []
+	for y in height:
+		for x in width:
+			if tile(Vector2i(x, y)) == "E":
+				cells.append(Vector2i(x, y))
+	if cells.is_empty():
+		return
+	var e := cell_to_world(cells[cells.size() / 2])
+	_elevator_label = Label3D.new()
+	_elevator_label.font_size = 48
+	_elevator_label.pixel_size = 0.004
+	_elevator_label.modulate = Color(1, 0.85, 0.4, 0.85)
+	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.4, 0)
+	_elevator_label.rotation.y = -PI / 2.0
+	level.add_child(_elevator_label)
+	# Portas de metal e indicador de andar.
+	var metal := _mat(Color(0.32, 0.33, 0.34))
+	for sz in [-0.4, 0.4]:
+		_deco(level, e + Vector3(-CELL / 2.0 - 0.03, 1.05, sz), Vector3(0.04, 2.1, 0.76), metal)
+	_elevator_floor_label = Label3D.new()
+	_elevator_floor_label.text = str(floor_idx + 1)
+	_elevator_floor_label.font_size = 64
+	_elevator_floor_label.pixel_size = 0.004
+	_elevator_floor_label.modulate = Color(0.35, 0.9, 0.4, 0.9)
+	_elevator_floor_label.position = e + Vector3(-CELL / 2.0 - 0.04, 2.15, 0)
+	_elevator_floor_label.rotation.y = -PI / 2.0
+	level.add_child(_elevator_floor_label)
+
+
+static func _brick_mat() -> StandardMaterial3D:
+	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.5, 0.48, 0.45))
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	for row in 8:
+		var off := 16 if row % 2 == 1 else 0
+		for col in 5:
+			var x0 := col * 32 - off
+			var shade := r.randf_range(0.8, 1.15)
+			var base := Color(0.46 * shade, 0.2 * shade, 0.14 * shade)
+			for y in range(row * 16 + 1, row * 16 + 15):
+				for x in range(x0 + 1, x0 + 31):
+					img.set_pixel(posmod(x, 128), y, base.lerp(Color(0.2, 0.1, 0.08), r.randf() * 0.25))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.uv1_scale = Vector3(1.0, 2.0, 1.0)
+	m.roughness = 1.0
+	return m
+
+
 # --- Mapa ---
 
-func _parse_map() -> void:
-	for line in MAP.split("\n"):
+func _parse_map(text: String) -> void:
+	for line in text.split("\n"):
 		if line.strip_edges() != "":
 			grid.append(line)
 	height = grid.size()
@@ -284,6 +507,9 @@ func _build_level() -> void:
 			match tile(c):
 				"D":
 					_box(p + Vector3(0, WALL_H - 0.35, 0), Vector3(CELL, 0.7, CELL), _mat_wall)
+					_decorate_door(c, p)
+				"T":
+					_make_stairs(c, p)
 				"G":
 					_gate_bodies.append(_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _mat_gate))
 				"E":
@@ -291,8 +517,7 @@ func _build_level() -> void:
 				"X":
 					_exit_cells.append(c)
 				"P":
-					var s := Vector3(_rng.randf_range(0.7, 1.3), _rng.randf_range(0.5, 1.4), _rng.randf_range(0.7, 1.3))
-					_box(p + Vector3(_rng.randf_range(-0.1, 0.1), s.y / 2.0, _rng.randf_range(-0.1, 0.1)), s, _mat_prop)
+					_make_prop(p)
 				"F":
 					_box(p + Vector3(0, 0.4, 0), Vector3(0.8, 0.8, 0.8), _mat_crate)
 					fuse_candidates.append(p + Vector3(0, 0.97, 0))
@@ -300,31 +525,27 @@ func _build_level() -> void:
 					_make_closet(c)
 				"L":
 					var r := _rng.randf()
-					if r < 0.15:
+					if r < _dead_lights:
 						pass # lâmpada queimada: fica escuro de propósito
 					else:
-						_add_light(p, 5.5, 0.5, r < 0.5)
+						_add_light(p, 5.5, 0.5, r < _dead_lights + 0.35)
 				"S":
 					lobby_cells.append(c)
 
-	# Saguão: luz própria e lugares de nascimento perto do portão.
-	_add_light(cell_to_world(Vector2i(3, 13)), 8.0, 0.6, false)
-	for c in lobby_cells:
-		if c.x >= 4 and c.y >= 11 and c.y <= 15:
+	# Saguão (só no térreo): luz própria, lugares de nascimento perto do portão e decoração.
+	if not lobby_cells.is_empty():
+		_add_light(cell_to_world(Vector2i(3, 13)), 8.0, 0.6, false)
+		for c in lobby_cells:
+			if c.x >= 4 and c.y >= 11 and c.y <= 15:
+				spawn_points.append(cell_to_world(c) + Vector3(0, 0.1, 0))
+		spawn_points.sort_custom(func(a, b): return a.x > b.x)
+		_decorate_lobby()
+	else:
+		# Nos outros andares todos chegam pelo elevador.
+		for c in _exit_cells:
 			spawn_points.append(cell_to_world(c) + Vector3(0, 0.1, 0))
-	spawn_points.sort_custom(func(a, b): return a.x > b.x)
-
-	# Placa do elevador
-	_elevator_label = Label3D.new()
-	_elevator_label.font_size = 48
-	_elevator_label.pixel_size = 0.004
-	_elevator_label.modulate = Color(1, 0.85, 0.4, 0.85)
-	var e := cell_to_world(Vector2i(width - 1, 13))
-	_elevator_label.position = e + Vector3(-CELL / 2.0 - 0.02, 2.4, 0)
-	_elevator_label.rotation.y = -PI / 2.0
-	add_child(_elevator_label)
-	_update_elevator(false)
-
+		spawn_points.sort_custom(func(a, b): return a.x < b.x)
+	_build_elevator()
 	_build_cling_spots()
 
 
@@ -393,7 +614,7 @@ func _make_fuse(i: int) -> Node3D:
 	area.add_child(cs)
 	fuse.add_child(area)
 	fuse.visible = false
-	add_child(fuse)
+	level.add_child(fuse)
 	return fuse
 
 
@@ -406,7 +627,7 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.shadow_enabled = true
 	light.light_volumetric_fog_energy = 1.5
 	light.set_meta("base", energy)
-	add_child(light)
+	level.add_child(light)
 	_lights.append(light)
 	# Lâmpada visível no teto
 	var bulb := MeshInstance3D.new()
@@ -513,7 +734,7 @@ func _nearest_open(c: Vector2i) -> Vector2i:
 
 func random_nav_point() -> Vector3:
 	while true:
-		var c := Vector2i(randi_range(8, width - 2), randi_range(1, height - 2))
+		var c := Vector2i(randi_range(1, width - 2), randi_range(1, height - 2))
 		if not astar.is_point_solid(c) and tile(c) != "S":
 			return cell_to_world(c)
 	return Vector3.ZERO
@@ -557,6 +778,7 @@ func local_player() -> Node3D:
 
 
 func open_gate() -> void:
+	gate_opened = true
 	for g in _gate_bodies:
 		if is_instance_valid(g):
 			g.queue_free()
@@ -573,58 +795,115 @@ func _process(delta: float) -> void:
 	_update_lights()
 	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
-	if round_running and ended == "" and _is_host():
+	_warn_cd -= delta
+	if round_running and ended == "" and not ride_active and _is_host():
 		_win_check -= delta
 		if _win_check <= 0.0:
 			_win_check = 0.5
-			if fuses_taken.count(true) == FUSE_COUNT and _all_in_elevator():
-				# Quem entra marcado leva o monstro junto para fora do prédio.
-				_finish("bad" if monster.marked_peer != 0 else "win")
+			if fuses_taken.count(true) == fuse_count and _all_in_elevator():
+				if floor_idx == FLOORS_DATA.FLOORS.size() - 1:
+					# Último andar: quem entra marcado leva o monstro junto para fora do prédio.
+					_finish("bad" if monster.marked_peer != 0 else "win")
+				elif monster.marked_peer != 0:
+					if _warn_cd <= 0.0:
+						_warn_cd = 6.0
+						_announce.rpc("O elevador não fecha com alguém marcado! Passem a marca ou despistem o monstro.")
+				else:
+					_begin_ride()
 
 
-func start_round() -> void:
+func start_round(reset_captures := true) -> void:
 	if not _is_host():
 		return
-	# Sorteia em quais caixas estão os 5 fusíveis (muda a cada partida).
+	# Sorteia em quais caixas estão os fusíveis deste andar (muda a cada partida).
 	var idx := range(fuse_candidates.size())
 	idx.shuffle()
-	fuse_cells = idx.slice(0, FUSE_COUNT)
-	fuses_taken = [false, false, false, false, false]
-	captures = 0
+	fuse_cells = idx.slice(0, fuse_count)
+	fuses_taken = []
+	for k in fuse_count:
+		fuses_taken.append(false)
+	if reset_captures:
+		captures = 0
 	ended = ""
-	_apply_state.rpc(fuses_taken, fuse_cells, captures, ended, true)
-	monster.start_round(cell_to_world(MONSTER_START_CELL))
+	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, true)
+	monster.start_round(cell_to_world(monster_start_cell))
 
 
 func restart_round() -> void:
 	if not _is_host():
 		return
+	if floor_idx != 0:
+		_load_floor(0)
 	var i := 0
 	for p in players_root.get_children():
-		p.teleport.rpc_id(p.name.to_int(), lobby_spot(i))
+		p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), -PI / 2.0)
 		i += 1
 	start_round()
+
+
+## Elevador: todos dentro, ninguém marcado. Tela preta, barulho de máquina, e o próximo andar.
+func _begin_ride() -> void:
+	ride_active = true
+	monster.reset_idle(monster.position)
+	var next := floor_idx + 1
+	_ride_fx.rpc(next)
+	await get_tree().create_timer(5.5).timeout
+	if not is_inside_tree() or ended != "":
+		ride_active = false
+		return
+	_load_floor(next)
+	var i := 0
+	for p in players_root.get_children():
+		p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), PI / 2.0)
+		i += 1
+	start_round(false)
+	_ride_done.rpc(next)
+	ride_active = false
+
+
+@rpc("authority", "call_local", "reliable")
+func _ride_fx(next_floor: int) -> void:
+	var me := local_player()
+	if me and me.hud:
+		me.hud.fade_to(1.0, 1.0)
+		me.hud.set_center("O elevador sobe...\n%s" % FLOORS_DATA.FLOORS[next_floor].name)
+	var a := AudioStreamPlayer.new()
+	a.stream = SFX.get_sound("elevador")
+	a.bus = "Mundo"
+	a.volume_db = -4.0
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+
+
+@rpc("authority", "call_local", "reliable")
+func _ride_done(next_floor: int) -> void:
+	var me := local_player()
+	if me and me.hud:
+		me.hud.fade_to(0.0, 1.5)
+		me.hud.set_center("")
+		me.show_message(LORE.FLOOR_INTRO[mini(next_floor, LORE.FLOOR_INTRO.size() - 1)], 7.0)
 
 
 func on_player_caught(peer: int) -> void:
 	var p := get_player(peer)
 	if p:
-		p.teleport.rpc_id(peer, lobby_spot(p.get_index()))
+		p.teleport.rpc_id(peer, lobby_spot(p.get_index()), PI / 2.0 if floor_idx > 0 else -PI / 2.0)
 	captures += 1
-	_apply_state.rpc(fuses_taken, fuse_cells, captures, ended, round_running)
+	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
 	_announce.rpc("%s foi pego! (%d/%d)" % [Net.players.get(peer, "Alguém"), captures, MAX_CAPTURES])
 	if captures >= MAX_CAPTURES:
 		_finish("lose")
 
 
 func sync_state_to(peer: int) -> void:
-	_apply_state.rpc_id(peer, fuses_taken, fuse_cells, captures, ended, round_running)
+	_apply_state.rpc_id(peer, floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
 
 
 func _finish(result: String) -> void:
 	ended = result
-	monster.reset_idle(cell_to_world(MONSTER_START_CELL))
-	_apply_state.rpc(fuses_taken, fuse_cells, captures, ended, round_running)
+	monster.reset_idle(cell_to_world(monster_start_cell))
+	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
 
 
 func _all_in_elevator() -> bool:
@@ -648,20 +927,22 @@ func _update_elevator(open: bool) -> void:
 # --- Rede: estado, fusíveis e olhares ---
 
 @rpc("authority", "call_local", "reliable")
-func _apply_state(fuses: Array, cells: Array, caps: int, end_result: String, running: bool) -> void:
+func _apply_state(floor_number: int, fuses: Array, cells: Array, caps: int, end_result: String, running: bool) -> void:
+	if floor_number != floor_idx:
+		_load_floor(floor_number)
 	fuses_taken = fuses
 	fuse_cells = cells
 	captures = caps
 	ended = end_result
 	round_running = running
-	for i in FUSE_COUNT:
+	for i in fuse_count:
 		fuse_nodes[i].position = fuse_candidates[int(fuse_cells[i]) % fuse_candidates.size()]
 		fuse_nodes[i].visible = running and not fuses_taken[i]
 	var found := fuses_taken.count(true)
-	_update_elevator(found == FUSE_COUNT)
+	_update_elevator(found == fuse_count)
 	var me := local_player()
 	if me:
-		me.on_round_state(found, captures, MAX_CAPTURES, ended)
+		me.on_round_state(found, captures, MAX_CAPTURES, ended, fuse_count, FLOORS_DATA.FLOORS[floor_idx].label, FLOORS_DATA.FLOORS[floor_idx].name)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -676,19 +957,23 @@ func _announce(text: String) -> void:
 func request_fuse(index: int) -> void:
 	if not _is_host() or ended != "" or not round_running:
 		return
-	if index < 0 or index >= FUSE_COUNT or fuses_taken[index]:
+	if index < 0 or index >= fuse_count or fuses_taken[index]:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	var p := get_player(sender if sender != 0 else 1)
 	if p == null or p.global_position.distance_to(fuse_nodes[index].global_position) > 3.0:
 		return
 	fuses_taken[index] = true
-	_apply_state.rpc(fuses_taken, fuse_cells, captures, ended, round_running)
+	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
 	_fuse_sound.rpc(index)
 	var found: int = fuses_taken.count(true)
-	_announce.rpc("%s achou um fusível (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), found, FUSE_COUNT])
-	if found == FUSE_COUNT:
-		_announce.rpc("Todos os fusíveis! Corram para o elevador (lado direito). Quem estiver marcado não pode entrar: passem a marca ou despistem ele antes.")
+	var item: String = FLOORS_DATA.FLOORS[floor_idx].item
+	_announce.rpc("%s achou um %s (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), item, found, fuse_count])
+	if found == fuse_count:
+		if floor_idx == FLOORS_DATA.FLOORS.size() - 1:
+			_announce.rpc("Tudo no lugar! Corram para o elevador (lado direito). Quem estiver marcado não pode entrar: passem a marca ou despistem ele antes.")
+		else:
+			_announce.rpc("O elevador tem energia! Entrem todos nele (lado direito), sem ninguém marcado.")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -730,7 +1015,7 @@ func _box(center: Vector3, size: Vector3, material: Material) -> StaticBody3D:
 	mesh.mesh = bm
 	mesh.material_override = material
 	body.add_child(mesh)
-	add_child(body)
+	level.add_child(body)
 	return body
 
 

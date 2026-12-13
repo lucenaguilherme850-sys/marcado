@@ -267,6 +267,26 @@ static func telefone() -> AudioStreamWAV:
 	return _to_wav(data, false)
 
 
+static func elevador() -> AudioStreamWAV:
+	# Elevador subindo: motor grave, cabos rangendo e um "ding" no fim.
+	var dur := 5.5
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var low := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.6) * minf(1.0, (dur - 0.6 - t) / 0.8)
+		env = maxf(env, 0.0)
+		low = low * 0.97 + randf_range(-1.0, 1.0) * 0.03
+		var v := (sin(t * TAU * 52.0) * 0.35 + sin(t * TAU * 104.0 + sin(t * 3.0)) * 0.15 + low * 2.0) * env
+		if t > dur - 0.55:
+			var tt := t - (dur - 0.55)
+			v += sin(tt * TAU * 1320.0) * exp(-tt * 5.0) * 0.45
+		data[i] = v * 0.6
+	return _to_wav(data, false)
+
+
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

@@ -169,12 +169,12 @@ func animate(state: int, speed: float, delta: float) -> void:
 		2: # grudado na parede: braços e pernas abertos, cabeça torta
 			lean = 0.0
 			sh_x = [0.0, 0.0]
-			sh_z = [-2.3, 2.3]
+			sh_z = [-1.75, 1.75]
 			el_x = [0.0, 0.0]
 			hip_x = [0.0, 0.0]
-			hip_z = [-0.45, 0.45]
+			hip_z = [-0.5, 0.5]
 			knee_x = [0.0, 0.0]
-			head = Vector3(0.1, sin(_t * 0.15) * 0.4, 0.6)
+			head = Vector3(0.1, sin(_t * 0.15) * 0.4, 0.35)
 			eye_energy = 1.2
 		3: # grito: abre os braços, joga a cabeça para trás e escancara a boca
 			lean = 0.15
