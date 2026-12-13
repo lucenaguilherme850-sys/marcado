@@ -320,19 +320,30 @@ func _make_prop(p: Vector3) -> void:
 		["estante", Vector3(0.5, 1.9, 1.0), 90.0], ["caixas", Vector3(1.0, 1.2, 1.0), 0.0],
 		["cama", Vector3(0.95, 1.0, 1.5), 0.0]]
 	var info: Array = modelos[kind]
+	var M = preload("res://scripts/modelos.gd")
+	# Metade das pilhas de caixas vira uma geladeira velha (escolha fixa pela posição, sem mexer no sorteio).
+	if kind == 3 and posmod(int(p.x + p.z), 2) == 0 and M.existe("geladeira"):
+		info = ["geladeira", Vector3(0.75, 1.6, 0.7), 0.0]
 	_trocar_por_modelo(root, info[0], info[1], info[2], p.y)
+	# Duas cadeiras em volta da mesa (só enfeite, sem colisão).
+	if kind == 1 and M.existe("mesa"):
+		for lado in [-1.0, 1.0]:
+			var cadeira: Node3D = M.criar("cadeira", Vector3(0.45, 0.95, 0.45), 180.0 if lado > 0 else 0.0)
+			if cadeira:
+				cadeira.position = Vector3(lado * 0.15, p.y - root.position.y, lado * 0.55)
+				root.add_child(cadeira)
 	root.rotation.y = yaw
 
 
 ## Esconde as peças feitas por código de `body` e põe o modelo .glb com a base no chão.
-func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: float, chao: float) -> void:
+func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: float, chao: float, deslocar := Vector3.ZERO) -> void:
 	var modelo: Node3D = preload("res://scripts/modelos.gd").criar(nome, tamanho, girar)
 	if modelo == null:
 		return
 	for n in body.get_children():
 		if n is MeshInstance3D:
 			n.visible = false
-	modelo.position.y = chao - body.position.y
+	modelo.position = deslocar + Vector3(0, chao - body.position.y, 0)
 	body.add_child(modelo)
 
 
@@ -356,8 +367,12 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		# folha da porta, aberta de lado
 		var dir0 := Vector3(sides[0].x, 0, sides[0].y)
 		var perp := Vector3(-dir0.z, 0, dir0.x)
-		var leaf := _deco(level, p + perp * 0.66 + dir0 * 0.4 + Vector3(0, 1.05, 0), Vector3(0.04, 2.05, 0.8), _mat_wood)
+		var leaf := Node3D.new()
+		leaf.position = p + perp * 0.66 + dir0 * 0.4 + Vector3(0, 1.05, 0)
 		leaf.rotation.y = atan2(dir0.x, dir0.z)
+		level.add_child(leaf)
+		_deco(leaf, Vector3.ZERO, Vector3(0.04, 2.05, 0.8), _mat_wood)
+		_trocar_por_modelo(leaf, "porta", Vector3(0.08, 2.05, 0.8), 90.0, p.y)
 
 
 func _make_stairs(c: Vector2i, p: Vector3) -> void:
@@ -405,9 +420,15 @@ func _decorate_lobby() -> void:
 	var desk := _solid(Vector3(3.3, 0.5, 20.25), Vector3(0.7, 1.0, 3.6))
 	_deco(desk, Vector3.ZERO, Vector3(0.7, 1.0, 3.6), _mat_wood)
 	_deco(desk, Vector3(0, 0.52, 0), Vector3(0.85, 0.05, 3.75), _mat_prop)
+	for dz in [-0.9, 0.9]: # dois balcões lado a lado cobrem o comprimento todo
+		_trocar_por_modelo(desk, "balcao", Vector3(0.85, 1.2, 1.85), 90.0, 0.0, Vector3(0, 0, dz))
+	var correio := Node3D.new()
+	correio.position = Vector3(1.56, 1.26, 19.14)
+	level.add_child(correio)
 	for row in 2:
 		for col in 9:
-			_deco(level, Vector3(1.56, 1.15 + row * 0.22, 17.7 + col * 0.36), Vector3(0.06, 0.18, 0.3), _mat_prop)
+			_deco(correio, Vector3(0, -0.11 + row * 0.22, -1.44 + col * 0.36), Vector3(0.06, 0.18, 0.3), _mat_prop)
+	_trocar_por_modelo(correio, "caixas_correio", Vector3(0.6, 1.2, 3.3), 90.0, 0.66)
 	_deco(level, Vector3(6.6, 0.012, 20.25), Vector3(3.4, 0.02, 5.0), _mat_gate)
 	var sign := Label3D.new()
 	sign.text = "EDIFÍCIO SANTA LUZIA\nsíndica: Dona Celina"
@@ -666,6 +687,13 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	bulb.position = Vector3(0, 0.15, 0)
 	light.add_child(bulb)
 	light.set_meta("bulb", bm)
+	# Luminária pendurada do Hyper3D em volta da lâmpada (sem sombra, para não tapar a própria luz).
+	var luminaria: Node3D = preload("res://scripts/modelos.gd").criar("luminaria", Vector3(0.4, 0.3, 0.4))
+	if luminaria:
+		luminaria.position.y = 0.02
+		for g in luminaria.find_children("*", "GeometryInstance3D", true, false):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		light.add_child(luminaria)
 	if flicker:
 		_flicker_lights.append(light)
 

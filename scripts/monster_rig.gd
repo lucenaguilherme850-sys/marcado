@@ -162,10 +162,43 @@ func _usar_modelo() -> void:
 		n.visible = false
 	modelo.position.y = -position.y
 	add_child(modelo)
+	_olhos_no_modelo(modelo)
 	_modelo_anim = M.animador(modelo)
 	if _modelo_anim:
 		for nome in _modelo_anim.get_animation_list():
 			_modelo_anim.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
+
+
+## Olhos que brilham presos ao osso da cabeça do modelo. Usam o mesmo material dos olhos
+## feitos por código, então o brilho continua mudando com o estado (mais forte no grito e na caça).
+func _olhos_no_modelo(modelo: Node3D) -> void:
+	var achados := modelo.find_children("*", "Skeleton3D", true, false)
+	if achados.is_empty():
+		return
+	var sk: Skeleton3D = achados[0]
+	var cabeca := sk.find_bone("Head")
+	if cabeca < 0:
+		return
+	var preso := BoneAttachment3D.new()
+	preso.bone_name = "Head"
+	sk.add_child(preso)
+	var volta := sk.get_bone_global_rest(cabeca).affine_inverse()
+	var bola := SphereMesh.new()
+	bola.radius = 0.016
+	bola.height = 0.022
+	for x in [-0.036, 0.036]:
+		var olho := MeshInstance3D.new()
+		olho.mesh = bola
+		olho.material_override = eye_mat
+		olho.position = volta * Vector3(x, 0.815, 0.1)
+		preso.add_child(olho)
+	var luz := OmniLight3D.new()
+	luz.light_color = EYE
+	luz.light_energy = 0.6
+	luz.omni_range = 1.2
+	luz.shadow_enabled = false
+	luz.position = volta * Vector3(0, 0.815, 0.16)
+	preso.add_child(luz)
 
 
 func _tocar(nome: String, velocidade: float) -> void:

@@ -11,3 +11,16 @@ Gerados em 13/12/2026. Texturas reduzidas para 1024 px no Blender para o reposit
 | elevador.glb | Portas de aço do elevador de carga | `world.gd` → `_build_elevator` |
 
 Se um arquivo for apagado, o jogo volta a usar a peça feita por código (`scripts/modelos.gd`).
+
+## Segunda leva
+
+| Arquivo | O que é | Onde aparece |
+|---|---|---|
+| porta.glb | Folha de porta de apartamento, tinta descascando | `world.gd` → `_decorate_door` |
+| cadeira.glb | Cadeira de madeira (duas em volta de cada mesa) | `world.gd` → `_make_prop` |
+| geladeira.glb | Geladeira velha enferrujada (metade das pilhas de caixas) | `world.gd` → `_make_prop` |
+| balcao.glb | Balcão da portaria com telefone (dois lado a lado) | `world.gd` → `_decorate_lobby` |
+| caixas_correio.glb | Caixas de correio de metal na parede do saguão | `world.gd` → `_decorate_lobby` |
+| luminaria.glb | Luminária pendurada em volta de cada lâmpada | `world.gd` → `_add_light` |
+
+Os olhos do monstro agora brilham: duas esferas e uma luz presas ao osso da cabeça (`monster_rig.gd` → `_olhos_no_modelo`).
