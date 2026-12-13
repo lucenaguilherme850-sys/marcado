@@ -1,0 +1,28 @@
+; Engine configuration file.
+; Projeto: Marcado (protótipo, fase 1)
+
+config_version=5
+
+[application]
+
+config/name="Marcado"
+config/description="Terror co-op para 4 a 6 jogadores. Protótipo da fase 1: rede primeiro."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.5", "Forward Plus")
+
+[autoload]
+
+Net="*res://scripts/network.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1

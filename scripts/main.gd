@@ -1,0 +1,237 @@
+extends Node
+## Menu inicial e controle da partida.
+## Hospedar ou entrar pelo IP. A partida só começa com 4 jogadores (mínimo do jogo).
+##
+## Linha de comando para testes (depois de "--"):
+##   --host            hospeda direto
+##   --join=IP         entra direto no IP
+##   --name=Nome       nome do jogador
+##   --solo            permite começar com menos de 4 (só para testar)
+##   --autostart       o anfitrião começa sozinho quando puder
+##   --quit-after=N    fecha depois de N segundos (testes automáticos)
+
+const WORLD_SCRIPT := preload("res://scripts/world.gd")
+
+var world: Node3D
+var match_started := false
+
+var _menu: Control
+var _name_edit: LineEdit
+var _ip_edit: LineEdit
+var _solo_check: CheckBox
+var _status: Label
+var _lobby_label: Label
+var _autostart := false
+
+
+func _ready() -> void:
+	_build_menu()
+	_build_lobby_overlay()
+	Net.connection_failed.connect(func(r): _back_to_menu(r))
+	Net.server_closed.connect(func(): _back_to_menu("O anfitrião saiu."))
+	Net.players_changed.connect(_on_players_changed)
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	_handle_cmdline()
+
+
+func _handle_cmdline() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--name="):
+			_name_edit.text = arg.get_slice("=", 1)
+		elif arg == "--solo":
+			_solo_check.button_pressed = true
+		elif arg == "--autostart":
+			_autostart = true
+		elif arg.begins_with("--quit-after="):
+			get_tree().create_timer(float(arg.get_slice("=", 1))).timeout.connect(_quit_with_report)
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--host":
+			_on_host_pressed()
+		elif arg.begins_with("--join="):
+			_ip_edit.text = arg.get_slice("=", 1)
+			_on_join_pressed()
+
+
+func _quit_with_report() -> void:
+	var count: int = world.players_root.get_child_count() if world else 0
+	print("[TESTE] id=%d jogadores_na_lista=%d bonecos_no_mapa=%d partida_iniciada=%s" % [
+		multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0,
+		Net.player_count(), count, match_started])
+	get_tree().quit()
+
+
+# --- Botões ---
+
+func _on_host_pressed() -> void:
+	Net.local_name = _player_name()
+	Net.allow_fewer_players = _solo_check.button_pressed
+	var err := Net.host()
+	if err != OK:
+		_status.text = "Erro ao hospedar (porta %d em uso?)" % Net.DEFAULT_PORT
+		return
+	_enter_world()
+	world.spawn_player(1)
+
+
+func _on_join_pressed() -> void:
+	Net.local_name = _player_name()
+	var ip := _ip_edit.text.strip_edges()
+	if ip.is_empty():
+		ip = "127.0.0.1"
+	# O mapa é criado antes de conectar, para receber os bonecos dos outros.
+	_enter_world()
+	var err := Net.join(ip)
+	if err != OK:
+		_back_to_menu("Erro ao conectar em %s" % ip)
+		return
+	_status.text = "Conectando em %s..." % ip
+
+
+func _player_name() -> String:
+	var n := _name_edit.text.strip_edges()
+	return n if not n.is_empty() else "Jogador"
+
+
+# --- Partida ---
+
+func _enter_world() -> void:
+	if world:
+		world.queue_free()
+	world = WORLD_SCRIPT.new()
+	add_child(world)
+	_menu.visible = false
+	_lobby_label.visible = true
+	match_started = false
+	_on_players_changed()
+
+
+func _back_to_menu(reason: String) -> void:
+	Net.leave()
+	if world:
+		world.queue_free()
+		world = null
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_menu.visible = true
+	_lobby_label.visible = false
+	_status.text = reason
+
+
+func _on_peer_connected(id: int) -> void:
+	if not Net.is_host() or world == null:
+		return
+	world.spawn_player(id)
+	if match_started:
+		_start_match.rpc_id(id)
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if Net.is_host() and world:
+		world.despawn_player(id)
+
+
+func _on_players_changed() -> void:
+	if _lobby_label == null:
+		return
+	var names := ", ".join(Net.players.values().map(func(v): return str(v)))
+	var text := "Jogadores %d/%d (mínimo %d): %s" % [Net.player_count(), Net.MAX_PLAYERS, Net.MIN_PLAYERS, names]
+	if match_started:
+		text += "\nPartida em andamento. Encontrem os 5 fusíveis."
+	elif Net.is_host():
+		if Net.can_start_match():
+			text += "\nAperte ENTER para começar."
+			if _autostart:
+				_request_start()
+		else:
+			text += "\nEsperando mais %d jogador(es)..." % (Net.MIN_PLAYERS - Net.player_count())
+	else:
+		text += "\nEsperando o anfitrião começar."
+	_lobby_label.text = text
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER:
+		_request_start()
+
+
+func _request_start() -> void:
+	if world and Net.is_host() and not match_started and Net.can_start_match():
+		_start_match.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _start_match() -> void:
+	match_started = true
+	if world:
+		world.open_gate()
+	_on_players_changed()
+
+
+# --- Interface (feita por código) ---
+
+func _build_menu() -> void:
+	_menu = Control.new()
+	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_menu)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.04, 0.05)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu.add_child(bg)
+
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = Vector2(-160, -170)
+	box.custom_minimum_size = Vector2(320, 0)
+	box.add_theme_constant_override("separation", 10)
+	_menu.add_child(box)
+
+	var title := Label.new()
+	title.text = "MARCADO"
+	title.add_theme_font_size_override("font_size", 48)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "protótipo - fase 1"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.modulate = Color(1, 1, 1, 0.5)
+	box.add_child(sub)
+
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "Seu nome"
+	box.add_child(_name_edit)
+
+	var host_btn := Button.new()
+	host_btn.text = "Hospedar partida"
+	host_btn.pressed.connect(_on_host_pressed)
+	box.add_child(host_btn)
+
+	_ip_edit = LineEdit.new()
+	_ip_edit.placeholder_text = "IP do anfitrião (vazio = 127.0.0.1)"
+	box.add_child(_ip_edit)
+
+	var join_btn := Button.new()
+	join_btn.text = "Entrar"
+	join_btn.pressed.connect(_on_join_pressed)
+	box.add_child(join_btn)
+
+	_solo_check = CheckBox.new()
+	_solo_check.text = "Modo teste (começar com menos de 4)"
+	box.add_child(_solo_check)
+
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_status.modulate = Color(1, 0.6, 0.5)
+	box.add_child(_status)
+
+
+func _build_lobby_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	_lobby_label = Label.new()
+	_lobby_label.position = Vector2(16, 12)
+	_lobby_label.modulate = Color(1, 1, 1, 0.75)
+	_lobby_label.visible = false
+	layer.add_child(_lobby_label)

@@ -1,0 +1,72 @@
+extends CanvasLayer
+## HUD simples: 5 fusíveis no topo (como objetivo), mira e barra de estamina.
+
+const FUSE_COUNT := 5
+
+var _fuse_boxes: Array[ColorRect] = []
+var _stamina_bar: ColorRect
+var _stamina_bg: ColorRect
+var _fuse_label: Label
+
+
+func _ready() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# Objetivo no topo, no meio, meio transparente.
+	var top := VBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top.position = Vector2(-110, 16)
+	top.modulate = Color(1, 1, 1, 0.55)
+	root.add_child(top)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	top.add_child(row)
+	for i in FUSE_COUNT:
+		var box := ColorRect.new()
+		box.custom_minimum_size = Vector2(32, 32)
+		box.color = Color(0.25, 0.25, 0.25)
+		row.add_child(box)
+		_fuse_boxes.append(box)
+
+	_fuse_label = Label.new()
+	_fuse_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fuse_label.text = "FUSÍVEIS 0/%d" % FUSE_COUNT
+	top.add_child(_fuse_label)
+
+	# Mira: um ponto pequeno no centro.
+	var dot := ColorRect.new()
+	dot.color = Color(1, 1, 1, 0.5)
+	dot.size = Vector2(4, 4)
+	dot.set_anchors_preset(Control.PRESET_CENTER)
+	dot.position = Vector2(-2, -2)
+	root.add_child(dot)
+
+	# Estamina embaixo, no meio.
+	_stamina_bg = ColorRect.new()
+	_stamina_bg.color = Color(0, 0, 0, 0.4)
+	_stamina_bg.size = Vector2(240, 6)
+	_stamina_bg.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_stamina_bg.position = Vector2(-120, -40)
+	root.add_child(_stamina_bg)
+
+	_stamina_bar = ColorRect.new()
+	_stamina_bar.color = Color(0.9, 0.9, 0.9, 0.8)
+	_stamina_bar.size = Vector2(240, 6)
+	_stamina_bg.add_child(_stamina_bar)
+
+
+func set_stamina(ratio: float, exhausted: bool) -> void:
+	_stamina_bar.size.x = 240.0 * clamp(ratio, 0.0, 1.0)
+	_stamina_bar.color = Color(0.85, 0.3, 0.25, 0.9) if exhausted else Color(0.9, 0.9, 0.9, 0.8)
+	# Só aparece quando não está cheia, para não poluir a tela.
+	_stamina_bg.visible = ratio < 0.999
+
+
+func set_fuses(found: int) -> void:
+	for i in FUSE_COUNT:
+		_fuse_boxes[i].color = Color(0.95, 0.8, 0.3) if i < found else Color(0.25, 0.25, 0.25)
+	_fuse_label.text = "FUSÍVEIS %d/%d" % [found, FUSE_COUNT]
