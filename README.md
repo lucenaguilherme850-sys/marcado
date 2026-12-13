@@ -1,6 +1,6 @@
 # Marcado
 
-Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.5.
+Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
 Este é o protótipo da **fase 1 (rede primeiro)**: tudo em blocos cinza, sem monstro ainda.
@@ -15,7 +15,7 @@ Este é o protótipo da **fase 1 (rede primeiro)**: tudo em blocos cinza, sem mo
 
 ## Como testar
 
-1. Abra a pasta no Godot 4.5 ou mais novo e aperte F5.
+1. Abra a pasta no Godot 4.7.2 ou mais novo e aperte F5.
 2. Um jogador clica em **Hospedar partida**. Os outros digitam o IP dele e clicam em **Entrar**.
 3. Para testar sozinho, marque **Modo teste** antes de hospedar.
 
