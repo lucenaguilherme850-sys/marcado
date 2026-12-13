@@ -123,10 +123,12 @@ func _on_peer_connected(id: int) -> void:
 	world.spawn_player(id)
 	if match_started:
 		_start_match.rpc_id(id)
+		world.sync_state_to(id)
 
 
 func _on_peer_disconnected(id: int) -> void:
 	if Net.is_host() and world:
+		world.monster.forget_peer(id)
 		world.despawn_player(id)
 
 
@@ -152,6 +154,9 @@ func _on_players_changed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER:
 		_request_start()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_R:
+		if world and Net.is_host() and match_started and world.ended != "":
+			world.restart_round()
 
 
 func _request_start() -> void:
@@ -164,6 +169,8 @@ func _start_match() -> void:
 	match_started = true
 	if world:
 		world.open_gate()
+		if Net.is_host():
+			world.start_round()
 	_on_players_changed()
 
 

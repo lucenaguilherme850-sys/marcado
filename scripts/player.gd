@@ -15,6 +15,13 @@ const CROUCH_HEIGHT := 1.0
 const STAND_EYES := 1.6
 const CROUCH_EYES := 0.85
 
+const SFX := preload("res://scripts/sfx.gd")
+const INTERACT_DIST := 2.5
+const LOOK_NEAR := 6.0 # olhar de até 6 m passa a marca
+const LOOK_FAR := 12.0 # com lanterna dá para ver o monstro até 12 m
+const LOOK_DARK := 4.0 # sem lanterna, só de muito perto
+const LOOK_ANGLE := 0.975 # cerca de 13 graus do centro da tela
+
 const STAMINA_MAX := 100.0
 const STAMINA_DRAIN := 22.0 # por segundo correndo
 const STAMINA_REGEN := 14.0 # por segundo descansando
@@ -47,6 +54,14 @@ var capsule: CapsuleShape3D
 var body_mesh: MeshInstance3D
 var name_tag: Label3D
 var hud: Node
+var step_audio: AudioStreamPlayer3D
+var heart_audio: AudioStreamPlayer
+var _step_dist := 0.0
+var _last_pos := Vector3.ZERO
+var _look_timer := 0.0
+var _last_look_kind := -1
+var _shake := 0.0
+var _aim_fuse := -1
 
 
 func _init() -> void:
@@ -102,6 +117,12 @@ func _init() -> void:
 	name_tag.modulate = Color(1, 1, 1, 0.7)
 	add_child(name_tag)
 
+	step_audio = AudioStreamPlayer3D.new()
+	step_audio.stream = SFX.step()
+	step_audio.unit_size = 3.0
+	step_audio.max_distance = 20.0
+	add_child(step_audio)
+
 	# Sincronização: o dono do boneco envia, os outros recebem.
 	var cfg := SceneReplicationConfig.new()
 	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting"]:
@@ -129,10 +150,18 @@ func _ready() -> void:
 	name_tag.text = str(Net.players.get(name.to_int(), "Jogador"))
 	Net.players_changed.connect(func(): name_tag.text = str(Net.players.get(name.to_int(), "Jogador")))
 	print("[Marcado] boneco ", name, " criado. Eu controlo este? ", mine)
+	_last_pos = global_position
 	if mine:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		hud = preload("res://scripts/hud.gd").new()
 		add_child(hud)
+		heart_audio = AudioStreamPlayer.new()
+		heart_audio.stream = SFX.heartbeat()
+		heart_audio.volume_db = -4.0
+		add_child(heart_audio)
+		var w := _world()
+		if w:
+			on_round_state(w.fuses_taken.count(true), w.captures, w.MAX_CAPTURES, w.ended)
 
 
 func _input(event: InputEvent) -> void:
@@ -148,6 +177,10 @@ func _input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("flashlight"):
 		flashlight_on = not flashlight_on
+	elif event.is_action_pressed("interact") and _aim_fuse >= 0:
+		var w := _world()
+		if w:
+			w.request_fuse.rpc_id(1, _aim_fuse)
 
 
 func _physics_process(delta: float) -> void:
@@ -197,6 +230,11 @@ func _local_movement(delta: float) -> void:
 	move_and_slide()
 
 	_head_bob(delta, moving and is_on_floor())
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 1.5, 0.0)
+		camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.08
+	_update_look(delta)
+	_update_aim()
 
 	if hud:
 		hud.set_stamina(stamina / STAMINA_MAX, exhausted)
@@ -224,6 +262,117 @@ func _head_bob(delta: float, moving: bool) -> void:
 		camera.rotation.z = lerp(camera.rotation.z, 0.0, delta * 8.0)
 
 
+func _world() -> Node:
+	var w := get_parent().get_parent() if get_parent() else null
+	return w if w and w.has_method("request_fuse") else null
+
+
+## Diz ao anfitrião se este jogador está olhando para o monstro.
+func _update_look(delta: float) -> void:
+	_look_timer -= delta
+	if _look_timer > 0.0:
+		return
+	_look_timer = 0.1
+	var kind := _look_kind()
+	if kind != _last_look_kind:
+		_last_look_kind = kind
+		var w := _world()
+		if w:
+			w.report_look.rpc_id(1, kind)
+
+
+func _look_kind() -> int:
+	var w := _world()
+	if w == null or w.monster == null:
+		return 0
+	var m: Node3D = w.monster
+	var target: Vector3 = m.visual.global_position
+	var from := camera.global_position
+	var to_m := target - from
+	var dist := to_m.length()
+	var max_dist := LOOK_FAR if flashlight_on else LOOK_DARK
+	if dist > max_dist:
+		return 0
+	if (-camera.global_basis.z).dot(to_m.normalized()) < LOOK_ANGLE:
+		return 0
+	var q := PhysicsRayQueryParameters3D.create(from, target)
+	q.collide_with_areas = true
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit.collider != m and hit.collider != m.look_area):
+		return 0
+	return 1 if dist <= LOOK_NEAR else 2
+
+
+## Mostra "E - pegar fusível" quando a mira está num fusível perto.
+func _update_aim() -> void:
+	_aim_fuse = -1
+	var from := camera.global_position
+	var to := from + (-camera.global_basis.z) * INTERACT_DIST
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collide_with_areas = true
+	q.collision_mask = 1 | 4
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("fuse_index"):
+		var w := _world()
+		var idx: int = hit.collider.get_meta("fuse_index")
+		if w and not w.fuses_taken[idx] and w.ended == "":
+			_aim_fuse = idx
+	if hud:
+		hud.set_prompt("E  pegar fusível" if _aim_fuse >= 0 else "")
+
+
+# --- Chamado pelo mundo e pelo monstro ---
+
+@rpc("any_peer", "call_local", "reliable")
+func teleport(pos: Vector3) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != 1 and sender != 0:
+		return
+	if is_multiplayer_authority():
+		global_position = pos
+		velocity = Vector3.ZERO
+		rotation.y = -PI / 2.0
+		head_pitch = 0.0
+		stamina = STAMINA_MAX
+		exhausted = false
+
+
+func on_mark_changed(is_me: bool, big: bool, who: String) -> void:
+	if not hud:
+		return
+	if is_me:
+		_shake = 1.0 if big else 0.6
+		hud.jumpscare(big)
+		show_message("VOCÊ FOI MARCADO! Fuja ou faça alguém olhar para ele.", 3.5)
+	else:
+		show_message("%s foi marcado!" % who, 2.5)
+
+
+func on_unmarked(reason: String) -> void:
+	if reason == "despistou":
+		show_message("Você despistou o monstro.", 2.5)
+
+
+func on_round_state(found: int, caps: int, max_caps: int, end_result: String) -> void:
+	if not hud:
+		return
+	hud.set_fuses(found)
+	hud.set_captures(caps, max_caps)
+	if end_result == "win":
+		hud.set_center("VOCÊS ESCAPARAM!\nAnfitrião: aperte R para jogar de novo")
+	elif end_result == "lose":
+		hud.set_center("O MONSTRO PEGOU TODO MUNDO\nAnfitrião: aperte R para jogar de novo")
+	else:
+		hud.set_center("")
+
+
+func show_message(text: String, secs: float) -> void:
+	if hud:
+		hud.show_message(text, secs)
+
+
 func _ceiling_above() -> bool:
 	var space := get_world_3d().direct_space_state
 	var from := global_position + Vector3.UP * CROUCH_HEIGHT
@@ -244,3 +393,27 @@ func _apply_visual_state(delta: float) -> void:
 	body_mesh.position.y = h / 2.0
 	head.position.y = lerp(STAND_EYES, CROUCH_EYES, crouch_amount)
 	name_tag.position.y = h + 0.3
+
+	# Passos: todo mundo ouve os passos de todo mundo (agachado faz menos barulho).
+	var moved := Vector2(global_position.x - _last_pos.x, global_position.z - _last_pos.z).length()
+	_last_pos = global_position
+	if moved < 1.0: # ignora teletransporte
+		_step_dist += moved
+	var stride := 1.05 if is_sprinting else 0.75
+	if _step_dist >= stride:
+		_step_dist = 0.0
+		step_audio.volume_db = -14.0 if crouch_amount > 0.5 else (-2.0 if is_sprinting else -7.0)
+		step_audio.pitch_scale = randf_range(0.85, 1.15)
+		step_audio.play()
+
+	# Marca: nome vermelho para os outros, coração e borda vermelha para o marcado.
+	var w := _world()
+	var marked: bool = w != null and w.monster != null and w.monster.marked_peer == name.to_int()
+	name_tag.modulate = Color(1, 0.25, 0.2, 0.9) if marked else Color(1, 1, 1, 0.7)
+	if heart_audio:
+		if marked and not heart_audio.playing:
+			heart_audio.play()
+		elif not marked and heart_audio.playing:
+			heart_audio.stop()
+	if hud:
+		hud.set_marked(marked)

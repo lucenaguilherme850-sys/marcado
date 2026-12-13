@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Este é o protótipo da **fase 1 (rede primeiro)**: tudo em blocos cinza, sem monstro ainda.
+Protótipo em blocos cinza (versão 0.2.0): rede, fusíveis e o monstro já funcionam.
 
 ## O que já tem
 
@@ -11,7 +11,15 @@ Este é o protótipo da **fase 1 (rede primeiro)**: tudo em blocos cinza, sem mo
 - Primeira pessoa com lanterna (F), agachar (Ctrl ou C), correr com estamina (Shift) e balanço de câmera.
 - Multiplayer: um hospeda e até 5 entram pelo IP (porta 7777).
 - Mínimo de 4 jogadores: o portão vermelho só abre quando o anfitrião aperta ENTER com 4 ou mais.
-- HUD com os 5 fusíveis no topo (ainda sem fusíveis no mapa).
+- 5 fusíveis amarelos nas paredes do fundo dos apartamentos. Mire e aperte **E**.
+- Com os 5 fusíveis, o elevador fica verde. Todos precisam entrar nele para escapar.
+- O monstro vaga, gruda de lado nas paredes e, quando alguém olha para ele, grita e marca essa pessoa.
+- Só o marcado é perseguido. Correndo dá para fugir; andando, não.
+- Passar a marca: o marcado leva o monstro até um amigo, e o amigo olha para ele a menos de 6 m. Quem passou não pode receber de volta por 30 s.
+- Atordoar: dois jogadores não marcados apontando a lanterna para o monstro o paralisam por 3 s.
+- Despistar: se o monstro perder o marcado de vista por 4 s, ele desiste.
+- Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
+- Sons feitos por código (grito, batimento do coração, passos e zumbido do prédio).
 
 ## Como testar
 
@@ -22,7 +30,15 @@ Este é o protótipo da **fase 1 (rede primeiro)**: tudo em blocos cinza, sem mo
 Na mesma casa (mesma rede), use o IP local do anfitrião (por exemplo 192.168.0.10).
 Pela internet, o anfitrião precisa liberar a porta 7777 (UDP) no roteador. Isso será resolvido na fase seguinte com o noray.
 
-### Teste automático pela linha de comando
+### Testes automáticos
+
+Regras do monstro, marca e fusíveis:
+
+```
+godot --path . -s res://tests/smoke_test.gd
+```
+
+Rede com vários jogadores:
 
 ```
 godot --headless --path . -- --host --name=Ana --autostart --quit-after=9

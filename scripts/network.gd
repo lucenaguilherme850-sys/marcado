@@ -8,7 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
-const VERSION := "0.1.4"
+const VERSION := "0.2.0"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6
@@ -126,6 +126,7 @@ func _setup_input() -> void:
 	_add_key("sprint", [KEY_SHIFT])
 	_add_key("crouch", [KEY_CTRL, KEY_C])
 	_add_key("flashlight", [KEY_F])
+	_add_key("interact", [KEY_E])
 	_add_key("release_mouse", [KEY_ESCAPE])
 
 

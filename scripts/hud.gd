@@ -8,6 +8,16 @@ var _stamina_bar: ColorRect
 var _stamina_bg: ColorRect
 var _fuse_label: Label
 var _debug: Label
+var _prompt: Label
+var _message: Label
+var _center: Label
+var _captures: Label
+var _vignette: ColorRect
+var _scare: Control
+var _msg_time := 0.0
+var _marked := false
+var _pulse := 0.0
+var _vig_strength := 0.0
 
 
 func _ready() -> void:
@@ -64,6 +74,47 @@ func _ready() -> void:
 	_debug.modulate = Color(0.6, 1, 0.6, 0.85)
 	_debug.add_theme_font_size_override("font_size", 13)
 	root.add_child(_debug)
+	# Borda vermelha quando você está marcado (shader simples de vinheta).
+	_vignette = ColorRect.new()
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform float strength = 0.0;
+void fragment() {
+	float d = distance(UV, vec2(0.5));
+	COLOR = vec4(0.6, 0.0, 0.0, smoothstep(0.35, 0.75, d) * strength);
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	_vignette.material = sm
+	root.add_child(_vignette)
+	root.move_child(_vignette, 0)
+
+	_prompt = _make_label(root, Control.PRESET_CENTER, Vector2(-150, 30), 300, 18)
+	_message = _make_label(root, Control.PRESET_CENTER, Vector2(-400, -140), 800, 22)
+	_center = _make_label(root, Control.PRESET_CENTER, Vector2(-400, -60), 800, 34)
+	_captures = _make_label(root, Control.PRESET_CENTER_TOP, Vector2(-110, 80), 220, 14)
+	_captures.modulate = Color(1, 0.7, 0.7, 0.6)
+
+	# Tela do susto: escuro com dois olhos pálidos enormes, por um instante.
+	_scare = Control.new()
+	_scare.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scare.visible = false
+	var black := ColorRect.new()
+	black.color = Color(0.03, 0.02, 0.02)
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scare.add_child(black)
+	for x in [-1, 1]:
+		var eye := ColorRect.new()
+		eye.color = Color(0.9, 0.87, 0.75)
+		eye.size = Vector2(150, 50)
+		eye.set_anchors_preset(Control.PRESET_CENTER)
+		eye.position = Vector2(x * 140 - 75, -80)
+		_scare.add_child(eye)
+	root.add_child(_scare)
+
 	_ignore_mouse(root)
 
 	# Estamina embaixo, no meio.
@@ -99,6 +150,59 @@ func _ignore_mouse(node: Node) -> void:
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in node.get_children():
 		_ignore_mouse(c)
+
+
+func _make_label(parent: Control, preset: int, pos: Vector2, width: float, font: int) -> Label:
+	var l := Label.new()
+	l.set_anchors_preset(preset)
+	l.position = pos
+	l.custom_minimum_size = Vector2(width, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.add_theme_font_size_override("font_size", font)
+	parent.add_child(l)
+	return l
+
+
+func _process(delta: float) -> void:
+	if _msg_time > 0.0:
+		_msg_time -= delta
+		if _msg_time <= 0.0:
+			_message.text = ""
+	_pulse += delta * (6.0 if _marked else 2.0)
+	var target := (0.75 + 0.25 * sin(_pulse)) if _marked else 0.0
+	_vig_strength = lerpf(_vig_strength, target, delta * 4.0)
+	(_vignette.material as ShaderMaterial).set_shader_parameter("strength", _vig_strength)
+
+
+func set_prompt(text: String) -> void:
+	_prompt.text = text
+
+
+func show_message(text: String, secs: float) -> void:
+	_message.text = text
+	_msg_time = secs
+
+
+func set_center(text: String) -> void:
+	_center.text = text
+
+
+func set_captures(caps: int, max_caps: int) -> void:
+	_captures.text = "capturas %d/%d" % [caps, max_caps] if caps > 0 else ""
+
+
+func set_marked(marked: bool) -> void:
+	_marked = marked
+
+
+func jumpscare(big: bool) -> void:
+	_scare.visible = true
+	_scare.modulate = Color(1, 1, 1, 1.0 if big else 0.6)
+	var tw := create_tween()
+	tw.tween_interval(0.45 if big else 0.2)
+	tw.tween_property(_scare, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func(): _scare.visible = false)
 
 
 func set_debug(text: String) -> void:

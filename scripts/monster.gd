@@ -1,0 +1,379 @@
+extends CharacterBody3D
+## O monstro "Marcado".
+## - Vaga pelo andar e às vezes gruda de lado numa parede, disfarçado de mancha.
+## - Quem olhar para ele fica MARCADO: susto, grito e ele persegue só essa pessoa.
+## - O marcado pode passar a marca fazendo um amigo olhar para o monstro de perto.
+## - Dois jogadores (não marcados) com lanterna apontada para ele o atordoam por 3 s.
+## - Se o marcado sumir da vista dele por alguns segundos, ele perde o rastro.
+## Só o anfitrião roda a inteligência; os outros recebem posição e estado pela rede.
+
+enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER }
+
+const WANDER_SPEED := 1.4
+const CHASE_SPEED := 4.4 # andar = 3,0 e correr = 5,6: correndo dá para fugir, andando não
+const CATCH_DIST := 1.1
+const LOSE_AFTER := 4.0 # segundos sem ver o marcado
+const LOSE_DIST := 18.0
+const ATTACK_PAUSE := 0.7 # tempo do grito antes de começar a correr
+const STUN_TIME := 3.0
+const RECOVER_TIME := 6.0
+const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
+const CLING_HEIGHT := 1.35
+
+@export var state: int = State.IDLE
+@export var marked_peer := 0
+
+var world: Node # world.gd
+var _timer := 0.0
+var _wander_left := 0.0
+var _path: Array[Vector3] = []
+var _repath := 0.0
+var _no_sight := 0.0
+var _cling_spot: Dictionary = {}
+var _lookers: Dictionary = {} # peer -> tipo (1 = perto, 2 = longe com lanterna)
+var _pass_block: Dictionary = {} # peer -> tempo até poder receber de novo
+var _now := 0.0
+
+var visual: Node3D
+var shape: CollisionShape3D
+var look_area: Area3D
+var scream_player: AudioStreamPlayer3D
+
+
+func _init() -> void:
+	name = "Monster"
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 2.0
+	shape = CollisionShape3D.new()
+	shape.shape = cap
+	shape.position.y = 1.0
+	add_child(shape)
+
+	# Visual: criatura fina e achatada, quase da cor da parede, com olhos pálidos.
+	visual = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.8, 2.0, 0.05)
+	body.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.18, 0.16)
+	mat.roughness = 1.0
+	body.material_override = mat
+	visual.add_child(body)
+	for x in [-0.14, 0.14]:
+		var eye := MeshInstance3D.new()
+		var em := BoxMesh.new()
+		em.size = Vector3(0.09, 0.05, 0.02)
+		eye.mesh = em
+		var emat := StandardMaterial3D.new()
+		emat.albedo_color = Color(0.85, 0.82, 0.7)
+		emat.emission_enabled = true
+		emat.emission = Color(0.4, 0.38, 0.3)
+		eye.material_override = emat
+		eye.position = Vector3(x, 0.72, -0.035)
+		visual.add_child(eye)
+
+	# Área usada para saber se alguém está olhando para ele (funciona até grudado na parede).
+	look_area = Area3D.new()
+	look_area.name = "LookArea"
+	look_area.collision_layer = 2
+	look_area.collision_mask = 0
+	var ls := CollisionShape3D.new()
+	var lb := BoxShape3D.new()
+	lb.size = Vector3(0.8, 2.0, 0.3)
+	ls.shape = lb
+	look_area.add_child(ls)
+	visual.add_child(look_area)
+
+	scream_player = AudioStreamPlayer3D.new()
+	scream_player.stream = preload("res://scripts/sfx.gd").scream()
+	scream_player.max_distance = 40.0
+	scream_player.unit_size = 6.0
+	scream_player.position.y = 1.5
+	add_child(scream_player)
+
+	var cfg := SceneReplicationConfig.new()
+	for prop in [".:position", ".:rotation", ".:state", ".:marked_peer"]:
+		var path := NodePath(prop)
+		cfg.add_property(path)
+		cfg.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sync"
+	sync.root_path = NodePath("..")
+	sync.replication_config = cfg
+	add_child(sync)
+
+
+# --- Controle da rodada (só anfitrião) ---
+
+func start_round(start_pos: Vector3) -> void:
+	position = start_pos
+	marked_peer = 0
+	_lookers.clear()
+	_pass_block.clear()
+	_enter_wander()
+
+
+func reset_idle(start_pos: Vector3) -> void:
+	position = start_pos
+	marked_peer = 0
+	state = State.IDLE
+
+
+## Cada jogador avisa o anfitrião se está olhando para o monstro.
+func report_look(peer: int, kind: int) -> void:
+	if kind == 0:
+		_lookers.erase(peer)
+	else:
+		_lookers[peer] = kind
+
+
+func forget_peer(peer: int) -> void:
+	_lookers.erase(peer)
+	if marked_peer == peer:
+		_unmark("saiu")
+		_enter_wander()
+
+
+# --- Ciclo ---
+
+func _physics_process(delta: float) -> void:
+	_update_visual_pose()
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+		return
+	_now += delta
+	match state:
+		State.IDLE:
+			pass
+		State.WANDER:
+			_tick_wander(delta)
+		State.CLING:
+			_tick_cling(delta)
+		State.ATTACK:
+			_timer -= delta
+			if _timer <= 0.0:
+				state = State.CHASE
+				_no_sight = 0.0
+		State.CHASE:
+			_tick_chase(delta)
+		State.STUNNED:
+			_timer -= delta
+			if _timer <= 0.0:
+				state = State.CHASE if marked_peer != 0 else State.WANDER
+		State.RECOVER:
+			_follow_path(delta, WANDER_SPEED)
+			_timer -= delta
+			if _timer <= 0.0:
+				_enter_wander()
+
+
+func _tick_wander(delta: float) -> void:
+	_wander_left -= delta
+	if _path.is_empty():
+		if _wander_left <= 0.0:
+			_go_cling()
+		else:
+			_path = world.path_between(position, world.random_nav_point())
+	_follow_path(delta, WANDER_SPEED)
+	if _cling_spot and _path.is_empty():
+		_start_cling()
+	_check_new_mark(true)
+
+
+func _tick_cling(delta: float) -> void:
+	_timer -= delta
+	_check_new_mark(false)
+	if state == State.CLING and _timer <= 0.0:
+		_leave_wall()
+		_enter_wander()
+
+
+func _tick_chase(delta: float) -> void:
+	var target: Node3D = world.get_player(marked_peer)
+	if target == null:
+		_unmark("saiu")
+		_enter_wander()
+		return
+
+	# Atordoar: dois ou mais não marcados apontando a lanterna.
+	var helpers := 0
+	for peer in _lookers:
+		if peer != marked_peer:
+			helpers += 1
+	if helpers >= 2:
+		state = State.STUNNED
+		_timer = STUN_TIME
+		_stunned_fx.rpc()
+		return
+
+	# Passar a marca: alguém olha para ele de perto.
+	for peer in _lookers:
+		if peer != marked_peer and _lookers[peer] == 1 and _pass_block.get(peer, 0.0) <= _now:
+			_pass_block[marked_peer] = _now + PASS_COOLDOWN
+			_set_mark(peer, false)
+			state = State.ATTACK
+			_timer = 0.35
+			return
+
+	var dist := position.distance_to(target.global_position)
+	if dist <= CATCH_DIST:
+		var caught := marked_peer
+		_unmark("pego")
+		state = State.RECOVER
+		_timer = RECOVER_TIME
+		_path = world.path_between(position, world.random_nav_point())
+		world.on_player_caught(caught)
+		return
+
+	var sees := _has_line_of_sight(target)
+	if sees:
+		_no_sight = 0.0
+		_path.clear()
+		_move_towards(target.global_position, delta, CHASE_SPEED)
+	else:
+		_no_sight += delta
+		_repath -= delta
+		if _repath <= 0.0 or _path.is_empty():
+			_repath = 0.5
+			_path = world.path_between(position, target.global_position)
+		_follow_path(delta, CHASE_SPEED)
+
+	if _no_sight >= LOSE_AFTER or dist > LOSE_DIST:
+		_unmark("despistou")
+		_enter_wander()
+
+
+func _check_new_mark(only_near: bool) -> void:
+	if marked_peer != 0:
+		return
+	for peer in _lookers:
+		if only_near and _lookers[peer] != 1:
+			continue
+		var big := state == State.CLING
+		if big:
+			_leave_wall()
+		_set_mark(peer, big)
+		state = State.ATTACK
+		_timer = ATTACK_PAUSE
+		var p: Node3D = world.get_player(peer)
+		if p:
+			look_at(Vector3(p.global_position.x, position.y, p.global_position.z), Vector3.UP)
+		return
+
+
+# --- Marca ---
+
+func _set_mark(peer: int, big: bool) -> void:
+	marked_peer = peer
+	_lookers.clear()
+	_mark_fx.rpc(peer, big)
+
+
+func _unmark(reason: String) -> void:
+	var old := marked_peer
+	marked_peer = 0
+	if old != 0:
+		_unmark_fx.rpc(old, reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _mark_fx(peer: int, big: bool) -> void:
+	scream_player.play()
+	var me := multiplayer.get_unique_id()
+	var p: Node = world.get_player(me)
+	if p and p.has_method("on_mark_changed"):
+		p.on_mark_changed(peer == me, big, str(Net.players.get(peer, "alguém")))
+
+
+@rpc("authority", "call_local", "reliable")
+func _unmark_fx(peer: int, reason: String) -> void:
+	var me := multiplayer.get_unique_id()
+	var p: Node = world.get_player(me)
+	if p and p.has_method("on_unmarked") and peer == me:
+		p.on_unmarked(reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _stunned_fx() -> void:
+	var me := multiplayer.get_unique_id()
+	var p: Node = world.get_player(me)
+	if p and p.has_method("show_message"):
+		p.show_message("O monstro está atordoado!", 2.0)
+
+
+# --- Movimento ---
+
+func _enter_wander() -> void:
+	state = State.WANDER
+	_wander_left = randf_range(8.0, 18.0)
+	_cling_spot = {}
+	_path.clear()
+	shape.disabled = false
+
+
+func _go_cling() -> void:
+	var spots: Array = world.cling_spots.duplicate()
+	spots.sort_custom(func(a, b): return position.distance_to(a.pos) < position.distance_to(b.pos))
+	_cling_spot = spots[randi() % mini(4, spots.size())]
+	_path = world.path_between(position, _cling_spot.stand)
+	_path.append(_cling_spot.stand)
+
+
+func _start_cling() -> void:
+	state = State.CLING
+	_timer = randf_range(20.0, 40.0)
+	shape.disabled = true
+	position = _cling_spot.pos
+	look_at(position + _cling_spot.normal, Vector3.UP)
+
+
+func _leave_wall() -> void:
+	if _cling_spot:
+		position = _cling_spot.stand
+	shape.disabled = false
+	_cling_spot = {}
+
+
+func _follow_path(delta: float, speed: float) -> void:
+	while not _path.is_empty() and Vector2(position.x - _path[0].x, position.z - _path[0].z).length() < 0.4:
+		_path.pop_front()
+	if _path.is_empty():
+		velocity = Vector3.ZERO
+		return
+	_move_towards(_path[0], delta, speed)
+
+
+func _move_towards(target: Vector3, _delta: float, speed: float) -> void:
+	var dir := Vector3(target.x - position.x, 0.0, target.z - position.z)
+	if dir.length() < 0.05:
+		return
+	dir = dir.normalized()
+	velocity = dir * speed
+	move_and_slide()
+	position.y = 0.0
+	var face := position + dir
+	if not face.is_equal_approx(position):
+		look_at(face, Vector3.UP)
+
+
+func _has_line_of_sight(target: Node3D) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(position + Vector3.UP * 1.5, target.global_position + Vector3.UP * 1.4)
+	q.exclude = [get_rid()]
+	var hit := space.intersect_ray(q)
+	return not hit.is_empty() and hit.collider == target
+
+
+func _update_visual_pose() -> void:
+	# Grudado: deitado de lado na parede, mais alto. Andando: em pé.
+	if state == State.CLING:
+		visual.rotation.z = PI / 2.0
+		visual.position.y = CLING_HEIGHT
+	else:
+		visual.rotation.z = 0.0
+		visual.position.y = 1.0
+	# Atordoado: treme.
+	visual.position.x = randf_range(-0.04, 0.04) if state == State.STUNNED else 0.0
