@@ -539,6 +539,9 @@ func on_unmarked(reason: String) -> void:
 		show_message("Você despistou o monstro.", 2.5)
 
 
+var _round_t0: int = Time.get_ticks_msec()
+
+
 func on_round_state(found: int, caps: int, max_caps: int, end_result: String, total := 5, label := "FUSÍVEIS", floor_name := "1º ANDAR") -> void:
 	if not hud:
 		return
@@ -550,11 +553,14 @@ func on_round_state(found: int, caps: int, max_caps: int, end_result: String, to
 		return
 	_last_end = end_result
 	if end_result == "":
+		_round_t0 = Time.get_ticks_msec()
 		if is_instance_valid(cutscene.current):
 			cutscene.current.finish()
 		hud.set_center("")
 		return
-	var again := "\n\nAnfitrião: aperte R para jogar de novo"
+	var secs := int((Time.get_ticks_msec() - _round_t0) / 1000)
+	var resumo := "\n\nTempo: %d:%02d  |  Capturas: %d/%d  |  Bilhetes lidos: %d" % [secs / 60, secs % 60, caps, max_caps, notes_seen.size()]
+	var again := resumo + "\n\nAnfitrião: aperte R para jogar de novo"
 	var final_text: String = {"win": lore.END_WIN, "bad": lore.END_BAD, "lose": lore.END_LOSE}[end_result] + again
 	var scene = cutscene.play(_world(), lore.ENDING_LINES[end_result], {"final": final_text}) if _world() else null
 	hud.set_center("" if scene else final_text)
