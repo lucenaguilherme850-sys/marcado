@@ -75,6 +75,12 @@ func _ready() -> void:
 	crouch_toggle.toggled.connect(func(v): Settings.set_value("crouch_toggle", v))
 	box.add_child(crouch_toggle)
 
+	var skip_scenes := CheckBox.new()
+	skip_scenes.text = "Pular cenas (abertura, subida do elevador e finais)"
+	skip_scenes.button_pressed = Settings.get_value("skip_cutscenes")
+	skip_scenes.toggled.connect(func(v): Settings.set_value("skip_cutscenes", v))
+	box.add_child(skip_scenes)
+
 	var invert := CheckBox.new()
 	invert.text = "Inverter o mouse para cima e para baixo"
 	invert.button_pressed = Settings.get_value("invert_y")

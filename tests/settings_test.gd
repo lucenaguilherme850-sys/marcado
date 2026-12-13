@@ -4,6 +4,7 @@ var t := 0.0
 var main: Node
 var done := false
 func _initialize() -> void:
+	preload("res://scripts/cutscene.gd").disabled = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 func _process(delta: float) -> bool:

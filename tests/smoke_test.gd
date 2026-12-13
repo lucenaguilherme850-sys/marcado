@@ -11,6 +11,7 @@ var ok := true
 
 
 func _initialize() -> void:
+	preload("res://scripts/cutscene.gd").disabled = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -60,9 +61,13 @@ func _process(delta: float) -> bool:
 				# Fica um ou dois quadrados à frente da parede, se houver chão livre.
 				var pos: Vector3 = spot.stand
 				for k in [2, 1]:
-					var c: Vector2i = w.world_to_cell(spot.stand + spot.normal * w.CELL * k)
-					if not w.astar.is_point_solid(c):
-						pos = w.cell_to_world(c)
+					# todos os quadrados entre o jogador e a parede precisam estar livres (sem móvel no caminho)
+					var clear := true
+					for j in range(1, k + 1):
+						if w.astar.is_point_solid(w.world_to_cell(spot.stand + spot.normal * w.CELL * j)):
+							clear = false
+					if clear:
+						pos = w.cell_to_world(w.world_to_cell(spot.stand + spot.normal * w.CELL * k))
 						break
 				p.global_position = pos + Vector3(0, 0.1, 0)
 				p.flashlight_on = true

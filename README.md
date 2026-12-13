@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.7.0): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.7.1): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -26,6 +26,10 @@ Protótipo em blocos cinza (versão 0.7.0): rede, fusíveis, monstro em 3D, arm�
 - Monstro em 3D feito por código: corpo pálido e magro, braços e dedos compridos, olhos que brilham no escuro e boca com dentes. Tem animação de andar, correr curvado, grudar de lado na parede de braços abertos, gritar com a mandíbula aberta e cobrir o rosto quando atordoado. No susto, o rosto dele aparece em 3D na frente da câmera. Mais tarde dá para trocar por um modelo feito no Hyper3D ou Blender.
 - Três andares. No 1º andar vocês acham 5 fusíveis e ligam o elevador. Com todos dentro e ninguém marcado, ele sobe: no 2º andar são 4 disjuntores e no último andar são 3 fusíveis-mestres, e só então dá para escapar. Em cada andar há uma escada lacrada com tijolos (aperte **E** para examinar). Os mapas ficam em `scripts/floors.gd`, gerados por `tools/make_floors.py`.
 - O monstro grudado na parede agora aparece inteiro, de braços e pernas abertos, com um brilho pálido para dar para ver de longe.
+- Animações: os outros jogadores aparecem como eletricistas (capacete amarelo, macacão colorido) que balançam braços e pernas ao andar e se agacham; as portas dos apartamentos balançam e rangem quando alguém ou algo chega perto (um aviso de que o monstro passou por ali); as portas do elevador deslizam quando há energia e fecham na viagem.
+- Cenas simples sobre tela preta: abertura, subida do elevador e os três finais. Espaço, Enter, E ou clique pulam. Dá para desligar tudo em Configurações ("Pular cenas").
+- Dificuldade: nos andares de cima o monstro anda e corre um pouco mais rápido e perde o rastro mais devagar.
+- Modelos 3D opcionais: coloque arquivos `.glb` em `assets/modelos/` (veja o LEIA-ME de lá) para trocar o monstro e os móveis.
 - História (Edifício Santa Luzia, vocês são eletricistas contratados para "mais um serviço"): 13 bilhetes espalhados pelas paredes, lidos com **E**. Cada jogador descobre o mistério em ordem, na sequência em que lê. Há dois finais no elevador: sair sem ninguém marcado, ou entrar marcado e levar o monstro junto. O texto está em `scripts/lore.gd`, fácil de editar. Tem também detalhes escondidos para descobrir jogando.
 - Sons (todos gerados por código, sem licença de terceiros): eco de prédio vazio, rangidos, batidas, gotas, porta batendo e sussurros aleatórios; respiração do monstro (só de perto) e estalos quando ele corre; coração que acelera quanto mais perto ele está; música de perseguição; som abafado dentro do armário.
 - Para trocar por sons de verdade, veja `assets/sons/LEIA-ME.md`. Créditos em `CREDITOS.md`.

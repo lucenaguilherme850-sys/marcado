@@ -9,6 +9,7 @@ extends Node
 ##   --solo            permite começar com menos de 4 (só para testar)
 ##   --autostart       o anfitrião começa sozinho quando puder
 ##   --quit-after=N    fecha depois de N segundos (testes automáticos)
+##   --sem-cena        desliga as cenas (testes)
 ##   --ride-after=N    (anfitrião) faz o elevador subir depois de N segundos (teste)
 
 const WORLD_SCRIPT := preload("res://scripts/world.gd")
@@ -44,6 +45,8 @@ func _handle_cmdline() -> void:
 			_solo_check.button_pressed = true
 		elif arg == "--autostart":
 			_autostart = true
+		elif arg == "--sem-cena":
+			preload("res://scripts/cutscene.gd").disabled = true
 		elif arg.begins_with("--ride-after="):
 			get_tree().create_timer(float(arg.get_slice("=", 1))).timeout.connect(func():
 				if world and Net.is_host():
@@ -172,11 +175,17 @@ func _request_start() -> void:
 @rpc("authority", "call_local", "reliable")
 func _start_match() -> void:
 	match_started = true
+	var scene: CanvasLayer = null
 	if world:
 		world.open_gate()
-		if Net.is_host():
-			world.start_round()
+	if world and not world.round_running:
+		scene = preload("res://scripts/cutscene.gd").play(world, preload("res://scripts/lore.gd").INTRO_LINES)
 	_on_players_changed()
+	if world and Net.is_host():
+		# O monstro só acorda depois da abertura do anfitrião (ou na hora, se as cenas estão desligadas).
+		if scene != null:
+			await scene.finished
+		world.start_round()
 
 
 # --- Interface (feita por código) ---

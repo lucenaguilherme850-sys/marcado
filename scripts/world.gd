@@ -17,6 +17,7 @@ const MONSTER_SCRIPT := preload("res://scripts/monster.gd")
 const SFX := preload("res://scripts/sfx.gd")
 const LORE := preload("res://scripts/lore.gd")
 const FLOORS_DATA := preload("res://scripts/floors.gd")
+const CUTSCENE := preload("res://scripts/cutscene.gd")
 
 var players_root: Node3D
 var spawner: MultiplayerSpawner
@@ -38,6 +39,10 @@ var _dead_lights := 0.15
 var _door_counter := 0
 var _warn_cd := 0.0
 var _elevator_floor_label: Label3D
+var _doors: Array = [] # portas que balançam: {hinge, base, amount, near, cd, pos}
+var _elev_panels: Array[Node3D] = []
+var _elev_open := false
+var _elev_center_z := 0.0
 
 var grid: PackedStringArray
 var width := 0
@@ -127,6 +132,8 @@ func _load_floor(i: int) -> void:
 	_flicker_lights.clear()
 	_lights.clear()
 	note_nodes.clear()
+	_doors.clear()
+	_elev_panels.clear()
 	scratch_closets.clear()
 	astar = AStarGrid2D.new()
 	_door_counter = 0
@@ -364,15 +371,58 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		lbl.rotation.y = atan2(dir.x, dir.z)
 		level.add_child(lbl)
 	if not sides.is_empty():
-		# folha da porta, aberta de lado
+		# Folha da porta presa numa dobradiça: balança quando alguém (ou algo) chega perto.
 		var dir0 := Vector3(sides[0].x, 0, sides[0].y)
 		var perp := Vector3(-dir0.z, 0, dir0.x)
+		var hinge := Node3D.new()
+		hinge.position = p + perp * 0.7
+		level.add_child(hinge)
 		var leaf := Node3D.new()
-		leaf.position = p + perp * 0.66 + dir0 * 0.4 + Vector3(0, 1.05, 0)
-		leaf.rotation.y = atan2(dir0.x, dir0.z)
-		level.add_child(leaf)
+		leaf.position = Vector3(0, 1.05, 0.4)
+		hinge.add_child(leaf)
 		_deco(leaf, Vector3.ZERO, Vector3(0.04, 2.05, 0.8), _mat_wood)
 		_trocar_por_modelo(leaf, "porta", Vector3(0.08, 2.05, 0.8), 90.0, p.y)
+		var base := atan2(dir0.x, dir0.z)
+		hinge.rotation.y = base + 0.5 * PI / 2.0
+		_doors.append({"hinge": hinge, "base": base, "amount": 0.5, "near": false, "cd": 0.0, "pos": p})
+
+
+func _update_doors(delta: float) -> void:
+	if _doors.is_empty():
+		return
+	var actors: Array[Vector3] = []
+	for pl in players_root.get_children():
+		actors.append(pl.global_position)
+	if monster and monster.is_inside_tree() and round_running:
+		actors.append(monster.global_position)
+	var me := local_player()
+	for d in _doors:
+		var near := false
+		for a in actors:
+			if Vector2(a.x - d.pos.x, a.z - d.pos.z).length() < 2.4:
+				near = true
+				break
+		d.cd -= delta
+		if near != d.near:
+			d.near = near
+			if d.cd <= 0.0 and me and me.global_position.distance_to(d.pos) < 10.0:
+				d.cd = 2.5
+				_door_creak(d.pos)
+		d.amount = lerpf(d.amount, 0.0 if near else 0.5, clampf(delta * 3.0, 0.0, 1.0))
+		d.hinge.rotation.y = d.base + d.amount * PI / 2.0
+
+
+func _door_creak(pos: Vector3) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = _ambient_sound("creak")
+	a.bus = "Mundo"
+	a.unit_size = 3.0
+	a.max_distance = 20.0
+	a.volume_db = -9.0
+	a.position = pos + Vector3(0, 1.2, 0)
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
 
 
 func _make_stairs(c: Vector2i, p: Vector3) -> void:
@@ -464,6 +514,9 @@ func _build_elevator() -> void:
 	for sz in [-0.4, 0.4]:
 		_deco(portas, Vector3(0.03, 0, sz), Vector3(0.04, 2.1, 0.76), metal)
 	_trocar_por_modelo(portas, "elevador", Vector3(0.3, 2.1, 1.6), -90.0, e.y)
+	_elev_open = false
+	_elev_center_z = e.z
+	_elev_panels.append(portas)
 	_elevator_floor_label = Label3D.new()
 	_elevator_floor_label.text = str(floor_idx + 1)
 	_elevator_floor_label.font_size = 64
@@ -844,6 +897,7 @@ func open_gate() -> void:
 
 func _process(delta: float) -> void:
 	_update_lights()
+	_update_doors(delta)
 	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
 	_warn_cd -= delta
@@ -914,26 +968,35 @@ func _begin_ride() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _ride_fx(next_floor: int) -> void:
-	var me := local_player()
-	if me and me.hud:
-		me.hud.fade_to(1.0, 1.0)
-		me.hud.set_center("O elevador sobe...\n%s" % FLOORS_DATA.FLOORS[next_floor].name)
-	var a := AudioStreamPlayer.new()
-	a.stream = SFX.get_sound("elevador")
-	a.bus = "Mundo"
-	a.volume_db = -4.0
-	add_child(a)
-	a.play()
-	a.finished.connect(a.queue_free)
+	set_elevator_doors(false)
+	var lines: Array = LORE.RIDE_LINES[mini(next_floor - 1, LORE.RIDE_LINES.size() - 1)]
+	var scene := CUTSCENE.play(self, lines, {"keep_until_done": true, "sound": SFX.get_sound("elevador")})
+	if scene == null:
+		# Sem cena: só tela preta e o barulho do elevador.
+		var me := local_player()
+		if me and me.hud:
+			me.hud.fade_to(1.0, 1.0)
+			me.hud.set_center("O elevador sobe...\n%s" % FLOORS_DATA.FLOORS[next_floor].name)
+		var a := AudioStreamPlayer.new()
+		a.stream = SFX.get_sound("elevador")
+		a.bus = "Mundo"
+		a.volume_db = -4.0
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
 
 
 @rpc("authority", "call_local", "reliable")
 func _ride_done(next_floor: int) -> void:
+	if is_instance_valid(CUTSCENE.current):
+		CUTSCENE.current.finish()
 	var me := local_player()
 	if me and me.hud:
 		me.hud.fade_to(0.0, 1.5)
 		me.hud.set_center("")
+		me._shake = 0.6 # tranco do elevador parando
 		me.show_message(LORE.FLOOR_INTRO[mini(next_floor, LORE.FLOOR_INTRO.size() - 1)], 7.0)
+	get_tree().create_timer(1.2).timeout.connect(func(): set_elevator_doors(true))
 
 
 func on_player_caught(peer: int) -> void:
@@ -970,7 +1033,17 @@ func _is_host() -> bool:
 	return multiplayer.has_multiplayer_peer() and multiplayer.is_server()
 
 
+## As portas do elevador deslizam: abertas quando há energia, fechadas durante a viagem.
+func set_elevator_doors(open: bool) -> void:
+	if open == _elev_open or _elev_panels.is_empty():
+		return
+	_elev_open = open
+	for panel in _elev_panels:
+		create_tween().tween_property(panel, "position:z", _elev_center_z + (1.3 if open else 0.0), 1.0)
+
+
 func _update_elevator(open: bool) -> void:
+	set_elevator_doors(open)
 	_elevator_mat.albedo_color = Color(0.3, 0.7, 0.35) if open else Color(0.55, 0.5, 0.25)
 	_elevator_label.text = "ELEVADOR DE CARGA\nENTREM TODOS\n(sem ninguém marcado)" if open else "ELEVADOR DE CARGA\nsem energia"
 

@@ -24,6 +24,7 @@ const DEFAULTS := {
 	"invert_y": false,
 	"sprint_toggle": false, # false = segurar para correr
 	"crouch_toggle": false, # false = segurar para agachar
+	"skip_cutscenes": false, # true = pula abertura, elevador e finais
 	"fov": 75.0,
 	"volume": 0.8,
 }

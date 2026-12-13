@@ -44,6 +44,28 @@ const END_BAD := "O INQUILINO ENCONTROU UM PRÉDIO MAIOR\nAlguém entrou no elev
 const END_LOSE := "O INQUILINO ALUGOU TODOS VOCÊS\nO apartamento 000 agora tem moradores."
 
 
+# --- Cenas (texto sobre tela preta; qualquer jogador pode pular) ---
+
+const INTRO_LINES := [
+	"Edifício Santa Luzia, 23h40.",
+	"Vocês são eletricistas.",
+	"Mais um serviço: ligar a energia e consertar o elevador de carga.",
+	"A síndica pagou adiantado e não quis dizer o motivo.",
+	"A porta do saguão fecha atrás de vocês.",
+]
+
+const RIDE_LINES := [
+	["O elevador sobe devagar.", "Ninguém fala.", "No painel, o número muda sozinho: 2."],
+	["O elevador sobe de novo.", "Alguém bate, do lado de fora, no ritmo do motor.", "Último andar."],
+]
+
+const ENDING_LINES := {
+	"win": ["As portas do elevador se fecham.", "O motor sobe e depois desce, sozinho, até a rua.", "Atrás das paredes, alguém para de bater."],
+	"bad": ["As portas abrem na rua.", "Todos respiram. Menos um.", "Algo muito antigo acaba de sair do prédio."],
+	"lose": ["As luzes se apagam, uma por uma.", "Do outro lado da parede, alguém começa a contar:", "um... dois... três... quatro."],
+}
+
+
 static func note_text(chapter: int, player_name: String) -> String:
 	var n: Dictionary = NOTES[clampi(chapter, 0, NOTES.size() - 1)]
 	return "%s\n\n%s" % [n.title, String(n.text).replace("{nome}", player_name)]

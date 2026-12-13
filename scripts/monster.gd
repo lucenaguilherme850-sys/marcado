@@ -187,7 +187,7 @@ func _physics_process(delta: float) -> void:
 			if _timer <= 0.0:
 				state = State.CHASE if marked_peer != 0 else State.WANDER
 		State.RECOVER:
-			_follow_path(delta, WANDER_SPEED)
+			_follow_path(delta, WANDER_SPEED * _floor_factor(0.05))
 			_timer -= delta
 			if _timer <= 0.0:
 				_enter_wander()
@@ -200,7 +200,7 @@ func _tick_wander(delta: float) -> void:
 			_go_cling()
 		else:
 			_path = world.path_between(position, world.random_nav_point())
-	_follow_path(delta, WANDER_SPEED)
+	_follow_path(delta, WANDER_SPEED * _floor_factor(0.05))
 	if _cling_spot and _path.is_empty():
 		_start_cling()
 	_check_new_mark(true)
@@ -242,9 +242,10 @@ func _tick_chase(delta: float) -> void:
 			return
 
 	_chase_time += delta
-	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX)
+	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06)
 	var hidden: bool = target.get("is_hidden") == true
-	var dist := position.distance_to(target.global_position)
+	# Distância no chão: se o jogador for empurrado para cima do monstro (corpos se sobrepondo), ainda é pego.
+	var dist := Vector2(position.x - target.global_position.x, position.z - target.global_position.z).length()
 	if dist <= CATCH_DIST and not hidden:
 		var caught := marked_peer
 		_unmark("pego")
@@ -267,7 +268,7 @@ func _tick_chase(delta: float) -> void:
 			_path = world.path_between(position, target.global_position)
 		_follow_path(delta, speed)
 
-	if _no_sight >= (LOSE_AFTER_HIDDEN if hidden else LOSE_AFTER) or dist > LOSE_DIST:
+	if _no_sight >= (LOSE_AFTER_HIDDEN if hidden else LOSE_AFTER - 0.4 * _floor()) or dist > LOSE_DIST:
 		_unmark("despistou")
 		# Fica um tempo "procurando" sem marcar ninguém, para não pegar o mesmo jogador de novo na hora.
 		state = State.RECOVER
@@ -334,6 +335,15 @@ func _stunned_fx() -> void:
 
 
 # --- Movimento ---
+
+## Andar atual (0, 1, 2): quanto mais alto, mais rápido e mais atento o monstro fica.
+func _floor() -> int:
+	return world.floor_idx if world else 0
+
+
+func _floor_factor(per_floor: float) -> float:
+	return 1.0 + per_floor * _floor()
+
 
 func _enter_wander() -> void:
 	state = State.WANDER

@@ -53,6 +53,8 @@ var flashlight: SpotLight3D
 var body_shape: CollisionShape3D
 var capsule: CapsuleShape3D
 var body_mesh: MeshInstance3D
+var person: Node3D # corpo animado que os outros jogadores veem
+const PERSON_COLORS := [Color(0.2, 0.45, 0.7), Color(0.7, 0.3, 0.25), Color(0.3, 0.55, 0.35), Color(0.55, 0.4, 0.65), Color(0.75, 0.55, 0.2), Color(0.35, 0.6, 0.62)]
 var name_tag: Label3D
 var hud: Node
 var step_audio: AudioStreamPlayer3D
@@ -68,6 +70,7 @@ var _aim_fuse := -1
 var _aim_closet := -1
 var _aim_note := -1
 var _aim_inspect := ""
+var _last_end := ""
 var notes_seen: Dictionary = {} # bilhete -> capítulo da história (ordem em que EU li)
 var _scratch_told := false
 var _closet := -1
@@ -97,6 +100,10 @@ func _init() -> void:
 	mat.albedo_color = Color(0.55, 0.55, 0.6)
 	body_mesh.material_override = mat
 	add_child(body_mesh)
+	body_mesh.visible = false
+	person = preload("res://scripts/person_rig.gd").new()
+	add_child(person)
+	person.setup(PERSON_COLORS[absi(name.to_int()) % PERSON_COLORS.size()])
 
 	head = Node3D.new()
 	head.name = "Head"
@@ -159,7 +166,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var mine := is_multiplayer_authority()
 	camera.current = mine
-	body_mesh.visible = not mine
+	person.visible = not mine
 	name_tag.visible = not mine
 	name_tag.text = str(Net.players.get(name.to_int(), "Jogador"))
 	Net.players_changed.connect(func(): name_tag.text = str(Net.players.get(name.to_int(), "Jogador")))
@@ -189,7 +196,7 @@ func _input(event: InputEvent) -> void:
 	# _input (e não _unhandled_input) para que nenhum elemento da tela "engula" o movimento do mouse.
 	if not is_multiplayer_authority():
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not preload("res://scripts/cutscene.gd").active:
 		var sens: float = MOUSE_SENS * float(Settings.get_value("sensitivity"))
 		var inv := -1.0 if Settings.get_value("invert_y") else 1.0
 		rotate_y(-event.relative.x * sens)
@@ -276,6 +283,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _local_movement(delta: float) -> void:
+	if preload("res://scripts/cutscene.gd").active:
+		velocity = Vector3.ZERO # durante uma cena o jogador fica parado
+		return
 	if is_hidden:
 		# Dentro do armário: não anda, só olha pela fresta.
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 8.0)
@@ -535,15 +545,19 @@ func on_round_state(found: int, caps: int, max_caps: int, end_result: String, to
 	hud.set_fuses(found, total, label, floor_name)
 	hud.set_captures(caps, max_caps)
 	var lore := preload("res://scripts/lore.gd")
-	var again := "\n\nAnfitrião: aperte R para jogar de novo"
-	if end_result == "win":
-		hud.set_center(lore.END_WIN + again)
-	elif end_result == "bad":
-		hud.set_center(lore.END_BAD + again)
-	elif end_result == "lose":
-		hud.set_center(lore.END_LOSE + again)
-	else:
+	var cutscene := preload("res://scripts/cutscene.gd")
+	if end_result == _last_end:
+		return
+	_last_end = end_result
+	if end_result == "":
+		if is_instance_valid(cutscene.current):
+			cutscene.current.finish()
 		hud.set_center("")
+		return
+	var again := "\n\nAnfitrião: aperte R para jogar de novo"
+	var final_text: String = {"win": lore.END_WIN, "bad": lore.END_BAD, "lose": lore.END_LOSE}[end_result] + again
+	var scene = cutscene.play(_world(), lore.ENDING_LINES[end_result], {"final": final_text}) if _world() else null
+	hud.set_center("" if scene else final_text)
 
 
 func show_message(text: String, secs: float) -> void:
@@ -566,7 +580,7 @@ func _apply_visual_state(delta: float) -> void:
 	flashlight.visible = flashlight_on and not is_hidden
 	body_shape.disabled = is_hidden
 	if not is_multiplayer_authority():
-		body_mesh.visible = not is_hidden
+		person.visible = not is_hidden
 		name_tag.visible = not is_hidden
 	var h: float = lerp(STAND_HEIGHT, CROUCH_HEIGHT, crouch_amount)
 	capsule.height = h
@@ -579,6 +593,7 @@ func _apply_visual_state(delta: float) -> void:
 	# Passos: todo mundo ouve os passos de todo mundo (agachado faz menos barulho).
 	var moved := Vector2(global_position.x - _last_pos.x, global_position.z - _last_pos.z).length()
 	_last_pos = global_position
+	person.animate(moved / maxf(delta, 0.001) if moved < 1.0 else 0.0, crouch_amount, is_sprinting, delta)
 	if moved < 1.0: # ignora teletransporte
 		_step_dist += moved
 	var stride := 1.05 if is_sprinting else 0.75
