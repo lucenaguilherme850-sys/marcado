@@ -43,6 +43,10 @@ var visual: Node3D
 var shape: CollisionShape3D
 var look_area: Area3D
 var scream_player: AudioStreamPlayer3D
+var breath_player: AudioStreamPlayer3D
+var skitter_player: AudioStreamPlayer3D
+var _skitter_timer := 0.0
+var _last_pos := Vector3.ZERO
 
 
 func _init() -> void:
@@ -94,11 +98,31 @@ func _init() -> void:
 	visual.add_child(look_area)
 
 	scream_player = AudioStreamPlayer3D.new()
-	scream_player.stream = preload("res://scripts/sfx.gd").scream()
+	var sfx = preload("res://scripts/sfx.gd")
+	scream_player.stream = sfx.get_sound("scream")
+	scream_player.bus = "Mundo"
 	scream_player.max_distance = 40.0
 	scream_player.unit_size = 6.0
 	scream_player.position.y = 1.5
 	add_child(scream_player)
+
+	# Respiração: só dá para ouvir de perto (avisa que ele está do outro lado da parede).
+	breath_player = AudioStreamPlayer3D.new()
+	breath_player.stream = sfx.get_sound("breath")
+	breath_player.bus = "Mundo"
+	breath_player.unit_size = 1.6
+	breath_player.max_distance = 11.0
+	breath_player.volume_db = 2.0
+	breath_player.position.y = 1.6
+	breath_player.autoplay = true
+	add_child(breath_player)
+
+	skitter_player = AudioStreamPlayer3D.new()
+	skitter_player.stream = sfx.get_sound("skitter")
+	skitter_player.bus = "Mundo"
+	skitter_player.unit_size = 3.0
+	skitter_player.max_distance = 22.0
+	add_child(skitter_player)
 
 	var cfg := SceneReplicationConfig.new()
 	for prop in [".:position", ".:rotation", ".:state", ".:marked_peer"]:
@@ -147,6 +171,7 @@ func forget_peer(peer: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_visual_pose()
+	_update_sounds(delta)
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
 	_now += delta
@@ -377,6 +402,22 @@ func _has_line_of_sight(target: Node3D) -> bool:
 	q.exclude = [get_rid()]
 	var hit := space.intersect_ray(q)
 	return not hit.is_empty() and hit.collider == target
+
+
+func _update_sounds(delta: float) -> void:
+	# Roda em todos os computadores: estalos quando ele corre, silêncio quando está grudado.
+	var speed := Vector2(position.x - _last_pos.x, position.z - _last_pos.z).length() / maxf(delta, 0.0001)
+	_last_pos = position
+	breath_player.volume_db = -6.0 if state == State.CLING else 2.0
+	if state == State.IDLE and breath_player.playing:
+		breath_player.stop()
+	elif state != State.IDLE and not breath_player.playing:
+		breath_player.play()
+	_skitter_timer -= delta
+	if speed > 2.5 and speed < 20.0 and _skitter_timer <= 0.0:
+		_skitter_timer = 0.35
+		skitter_player.pitch_scale = randf_range(0.8, 1.2)
+		skitter_player.play()
 
 
 func _update_visual_pose() -> void:

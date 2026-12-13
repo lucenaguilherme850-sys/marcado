@@ -15,6 +15,8 @@ var _captures: Label
 var _vignette: ColorRect
 var _scare: Control
 var _closet_view: Control
+var _grain: ColorRect
+var _tension := 0.0
 var _msg_time := 0.0
 var _marked := false
 var _pulse := 0.0
@@ -78,6 +80,39 @@ func _ready() -> void:
 	_debug.add_theme_font_size_override("font_size", 13)
 	_debug.visible = false
 	root.add_child(_debug)
+	# Granulado de filme, vinheta escura e leve distorção de cor (aumentam com a tensão).
+	_grain = ColorRect.new()
+	_grain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var gsh := Shader.new()
+	gsh.code = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform float tension = 0.0;
+float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	float ab = 0.001 + tension * 0.0022;
+	vec3 col;
+	col.r = texture(screen_tex, uv + vec2(ab, 0.0)).r;
+	col.g = texture(screen_tex, uv).g;
+	col.b = texture(screen_tex, uv - vec2(ab, 0.0)).b;
+	float n = rand(uv * 731.0 + fract(TIME * 13.7)) - 0.5;
+	col += n * (0.06 + tension * 0.05);
+	float d = distance(UV, vec2(0.5));
+	col *= 1.0 - smoothstep(0.35, 0.85, d) * (0.75 + tension * 0.2);
+	COLOR = vec4(col, 1.0);
+}
+"""
+	var gm := ShaderMaterial.new()
+	gm.shader = gsh
+	_grain.material = gm
+	_grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Camada própria, desenhada antes do HUD, para o efeito não borrar os textos.
+	var grain_layer := CanvasLayer.new()
+	grain_layer.layer = -1
+	grain_layer.add_child(_grain)
+	add_child(grain_layer)
+
 	# Borda vermelha quando você está marcado (shader simples de vinheta).
 	_vignette = ColorRect.new()
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -212,6 +247,11 @@ func set_center(text: String) -> void:
 
 func set_captures(caps: int, max_caps: int) -> void:
 	_captures.text = "capturas %d/%d" % [caps, max_caps] if caps > 0 else ""
+
+
+func set_tension(v: float) -> void:
+	_tension = lerpf(_tension, v, 0.1)
+	(_grain.material as ShaderMaterial).set_shader_parameter("tension", _tension)
 
 
 func set_hidden(hidden: bool) -> void:

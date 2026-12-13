@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.3.0): rede, fusíveis, monstro, armários e configurações já funcionam.
+Protótipo em blocos cinza (versão 0.4.0): rede, fusíveis, monstro, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -22,7 +22,9 @@ Protótipo em blocos cinza (versão 0.3.0): rede, fusíveis, monstro, armários 
 - Atordoar: dois jogadores não marcados apontando a lanterna para o monstro o paralisam por 3 s.
 - Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
-- Sons feitos por código (grito, batimento do coração, passos e zumbido do prédio).
+- Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.
+- Sons (todos gerados por código, sem licença de terceiros): eco de prédio vazio, rangidos, batidas, gotas, porta batendo e sussurros aleatórios; respiração do monstro (só de perto) e estalos quando ele corre; coração que acelera quanto mais perto ele está; música de perseguição; som abafado dentro do armário.
+- Para trocar por sons de verdade, veja `assets/sons/LEIA-ME.md`. Créditos em `CREDITOS.md`.
 
 ## Como testar
 

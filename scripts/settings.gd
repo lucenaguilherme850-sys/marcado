@@ -25,6 +25,7 @@ const DEFAULTS := {
 	"sprint_toggle": false, # false = segurar para correr
 	"crouch_toggle": false, # false = segurar para agachar
 	"fov": 75.0,
+	"volume": 0.8,
 }
 
 var values: Dictionary = DEFAULTS.duplicate()
@@ -36,6 +37,9 @@ func _ready() -> void:
 	_set_default_binds()
 	_load()
 	apply_binds()
+	_setup_audio_buses()
+	changed.connect(_apply_volume)
+	_apply_volume()
 	# Teclas fixas, que não aparecem na tela de configurações.
 	_fixed("release_mouse", KEY_ESCAPE)
 
@@ -143,3 +147,34 @@ func _fixed(action: String, key: Key) -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = key
 	InputMap.action_add_event(action, ev)
+
+
+## Barramentos de áudio: "Mundo" tem eco de prédio vazio e um filtro que abafa o som dentro do armário.
+func _setup_audio_buses() -> void:
+	if AudioServer.get_bus_index("Mundo") != -1:
+		return
+	AudioServer.add_bus()
+	var idx := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(idx, "Mundo")
+	AudioServer.set_bus_send(idx, "Master")
+	var reverb := AudioEffectReverb.new()
+	reverb.room_size = 0.7
+	reverb.damping = 0.6
+	reverb.wet = 0.22
+	reverb.dry = 0.9
+	AudioServer.add_bus_effect(idx, reverb)
+	var lowpass := AudioEffectLowPassFilter.new()
+	lowpass.cutoff_hz = 700.0
+	AudioServer.add_bus_effect(idx, lowpass)
+	AudioServer.set_bus_effect_enabled(idx, 1, false)
+
+
+func set_muffled(on: bool) -> void:
+	var idx := AudioServer.get_bus_index("Mundo")
+	if idx != -1:
+		AudioServer.set_bus_effect_enabled(idx, 1, on)
+
+
+func _apply_volume() -> void:
+	var v: float = get_value("volume")
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))

@@ -1,8 +1,30 @@
 extends RefCounted
 ## Sons gerados por código, para o protótipo não depender de arquivos de áudio.
-## Na fase de arte e som, trocar por gravações reais (Freesound CC0, Sonniss, sua voz distorcida).
+## Para trocar por um som de verdade, coloque um arquivo em res://assets/sons/<nome>.ogg (ou .wav/.mp3)
+## com o mesmo nome da função (ex.: scream.ogg). O jogo usa o arquivo no lugar do som gerado.
+## Lembre de anotar a licença em CREDITOS.md.
 
 const RATE := 22050
+const SOUND_DIR := "res://assets/sons/"
+
+static var _cache: Dictionary = {}
+
+
+## Devolve o som pelo nome: arquivo em assets/sons se existir, senão o gerado por código.
+static func get_sound(sound_name: String) -> AudioStream:
+	if _cache.has(sound_name):
+		return _cache[sound_name]
+	var stream: AudioStream = null
+	for ext in ["ogg", "wav", "mp3"]:
+		var path: String = SOUND_DIR + sound_name + "." + ext
+		if ResourceLoader.exists(path):
+			stream = load(path)
+			break
+	if stream == null:
+		var script: GDScript = load("res://scripts/sfx.gd")
+		stream = script.call(sound_name)
+	_cache[sound_name] = stream
+	return stream
 
 
 static func scream() -> AudioStreamWAV:
@@ -81,6 +103,150 @@ static func pickup() -> AudioStreamWAV:
 		var f := 660.0 if t < 0.11 else 990.0
 		data[i] = sin(t * TAU * f) * 0.4 * (1.0 - fmod(t, 0.125) / 0.125)
 	return _to_wav(data, false)
+
+
+static func creak() -> AudioStreamWAV:
+	# Rangido de metal/madeira: tom grave que desliza, com aspereza.
+	var dur := 2.2
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var phase := 0.0
+	var base := randf_range(70.0, 140.0)
+	for i in n:
+		var t := float(i) / RATE
+		var k := t / dur
+		var f := base * (1.0 + 0.35 * sin(k * PI * 1.3)) * (1.0 + 0.04 * sin(t * TAU * 23.0))
+		phase += f / RATE
+		var x := phase - floorf(phase)
+		var v := (2.0 * x - 1.0) * 0.5 + sin(phase * TAU * 2.01) * 0.3
+		v += randf_range(-1.0, 1.0) * 0.15 * (1.0 + sin(t * TAU * 37.0))
+		var env := sin(k * PI) * (0.6 + 0.4 * sin(t * TAU * 3.0))
+		data[i] = v * env * 0.55
+	return _to_wav(data, false)
+
+
+static func knock() -> AudioStreamWAV:
+	# Três batidas abafadas numa porta distante.
+	var dur := 1.6
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var hits := [0.0, 0.32, 0.64]
+	if randf() < 0.4:
+		hits = [0.0, 0.18, 0.75, 0.93]
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for h in hits:
+			var tt: float = t - h
+			if tt >= 0.0 and tt < 0.25:
+				v += (sin(tt * TAU * 95.0) * 0.8 + randf_range(-1.0, 1.0) * 0.3) * exp(-tt * 30.0)
+		data[i] = v * 0.8
+	return _to_wav(data, false)
+
+
+static func drip() -> AudioStreamWAV:
+	# Gota caindo: "plic" curto subindo de tom.
+	var dur := 0.35
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += (900.0 + 2200.0 * minf(t / 0.05, 1.0)) / RATE
+		data[i] = sin(phase * TAU) * exp(-t * 22.0) * 0.5
+	return _to_wav(data, false)
+
+
+static func slam() -> AudioStreamWAV:
+	# Porta batendo longe: impacto grave com cauda.
+	var dur := 1.4
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var last := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		last = lerp(last, randf_range(-1.0, 1.0), 0.08)
+		var boom := sin(t * TAU * (55.0 - 20.0 * t)) * exp(-t * 5.0)
+		data[i] = (boom * 0.9 + last * 2.0 * exp(-t * 7.0)) * 0.8
+	return _to_wav(data, false)
+
+
+static func whisper() -> AudioStreamWAV:
+	# Sussurro sem palavras: ruído filtrado em "sílabas".
+	var dur := 1.8
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var hp := 0.0
+	var prev := 0.0
+	var syl := randf_range(5.0, 8.0)
+	for i in n:
+		var t := float(i) / RATE
+		var x := randf_range(-1.0, 1.0)
+		hp = 0.85 * (hp + x - prev) # passa-alta: som de "s" e "ch"
+		prev = x
+		var env := maxf(sin(t * TAU * syl * 0.5), 0.0) * sin(t / dur * PI)
+		data[i] = hp * env * 0.35
+	return _to_wav(data, false)
+
+
+static func breath() -> AudioStreamWAV:
+	# Respiração arrastada do monstro, em loop de 3 s.
+	var dur := 3.0
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var lp := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerp(lp, randf_range(-1.0, 1.0), 0.18)
+		phase += 48.0 / RATE
+		var cyc := fmod(t, 1.5) / 1.5
+		var env := pow(sin(cyc * PI), 2.0) * (1.0 if cyc < 0.5 else 0.7)
+		var rasp := 0.6 + 0.4 * sin(phase * TAU)
+		data[i] = lp * env * rasp * 1.6
+	return _to_wav(data, true)
+
+
+static func skitter() -> AudioStreamWAV:
+	# Estalos rápidos, como unhas/juntas batendo no chão.
+	var dur := 0.5
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var clicks: Array[float] = []
+	for k in 6:
+		clicks.append(randf_range(0.0, 0.45))
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for c in clicks:
+			var tt: float = t - c
+			if tt >= 0.0 and tt < 0.02:
+				v += randf_range(-1.0, 1.0) * exp(-tt * 300.0)
+		data[i] = v * 0.7
+	return _to_wav(data, false)
+
+
+static func chase_loop() -> AudioStreamWAV:
+	# Música de perseguição: pulso grave e duas notas dissonantes, loop de 2 s.
+	var dur := 2.0
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var beat := fmod(t, 0.5)
+		var pulse := sin(t * TAU * 41.0) * exp(-beat * 9.0)
+		var dis := (sin(t * TAU * 220.0) + sin(t * TAU * 233.08)) * 0.08 * (0.6 + 0.4 * sin(t * TAU * 0.5))
+		var hiss := randf_range(-1.0, 1.0) * 0.03
+		data[i] = (pulse * 0.8 + dis + hiss) * 0.8
+	return _to_wav(data, true)
 
 
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:

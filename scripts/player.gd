@@ -57,6 +57,8 @@ var name_tag: Label3D
 var hud: Node
 var step_audio: AudioStreamPlayer3D
 var heart_audio: AudioStreamPlayer
+var chase_audio: AudioStreamPlayer
+var _flash_rot := Vector3.ZERO
 var _step_dist := 0.0
 var _last_pos := Vector3.ZERO
 var _look_timer := 0.0
@@ -109,8 +111,10 @@ func _init() -> void:
 	flashlight.spot_angle = 24.0
 	flashlight.spot_attenuation = 0.8
 	flashlight.light_energy = 4.0
-	flashlight.light_color = Color(1.0, 0.95, 0.82)
+	flashlight.light_color = Color(1.0, 0.93, 0.78)
 	flashlight.shadow_enabled = true
+	flashlight.light_volumetric_fog_energy = 2.0
+	flashlight.light_projector = _flashlight_cookie()
 	flashlight.position = Vector3(0.15, -0.15, 0.0)
 	head.add_child(flashlight)
 
@@ -123,7 +127,8 @@ func _init() -> void:
 	add_child(name_tag)
 
 	step_audio = AudioStreamPlayer3D.new()
-	step_audio.stream = SFX.step()
+	step_audio.bus = "Mundo"
+	step_audio.stream = SFX.get_sound("step")
 	step_audio.unit_size = 3.0
 	step_audio.max_distance = 20.0
 	add_child(step_audio)
@@ -163,9 +168,14 @@ func _ready() -> void:
 		hud = preload("res://scripts/hud.gd").new()
 		add_child(hud)
 		heart_audio = AudioStreamPlayer.new()
-		heart_audio.stream = SFX.heartbeat()
+		heart_audio.stream = SFX.get_sound("heartbeat")
 		heart_audio.volume_db = -4.0
 		add_child(heart_audio)
+		chase_audio = AudioStreamPlayer.new()
+		chase_audio.stream = SFX.get_sound("chase_loop")
+		chase_audio.volume_db = -80.0
+		add_child(chase_audio)
+		_add_dust()
 		var w := _world()
 		if w:
 			on_round_state(w.fuses_taken.count(true), w.captures, w.MAX_CAPTURES, w.ended)
@@ -327,6 +337,25 @@ func _head_bob(delta: float, moving: bool) -> void:
 	else:
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 8.0)
 		camera.rotation.z = lerp(camera.rotation.z, 0.0, delta * 8.0)
+
+
+## Desenho de lanterna barata: centro forte, anel e borda irregular.
+static func _flashlight_cookie() -> Texture2D:
+	var size := 128
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size, size) / 2.0
+	for y in size:
+		for x in size:
+			var r := (Vector2(x, y) - c).length() / (size / 2.0)
+			var v := 0.0
+			if r < 1.0:
+				v = 0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.35, r)) # miolo
+				v += 0.15 * exp(-pow((r - 0.62) * 12.0, 2.0)) # anel
+				v *= 1.0 - smoothstep(0.8, 1.0, r)
+				# borda levemente irregular (só perto da borda, para não fazer "estrela" no meio)
+				v *= 1.0 - 0.1 * smoothstep(0.55, 0.9, r) * (0.5 + 0.5 * sin(atan2(y - c.y, x - c.x) * 7.0))
+			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	return ImageTexture.create_from_image(img)
 
 
 func _world() -> Node:
@@ -498,10 +527,66 @@ func _apply_visual_state(delta: float) -> void:
 	var w := _world()
 	var marked: bool = w != null and w.monster != null and w.monster.marked_peer == name.to_int()
 	name_tag.modulate = Color(1, 0.25, 0.2, 0.9) if marked else Color(1, 1, 1, 0.7)
-	if heart_audio:
-		if marked and not heart_audio.playing:
-			heart_audio.play()
-		elif not marked and heart_audio.playing:
-			heart_audio.stop()
-	if hud:
+	if is_multiplayer_authority() and hud:
+		_update_tension(delta, w, marked)
 		hud.set_marked(marked)
+		Settings.set_muffled(is_hidden)
+
+	# Lanterna balança um pouco atrasada em relação à câmera (sensação de mão segurando).
+	_flash_rot = _flash_rot.lerp(Vector3(head.rotation.x, 0, 0), clampf(delta * 12.0, 0.0, 1.0))
+	flashlight.rotation.x = (_flash_rot.x - head.rotation.x) + sin(Time.get_ticks_msec() * 0.0013) * 0.012
+	flashlight.rotation.y = sin(Time.get_ticks_msec() * 0.0009) * 0.015
+
+
+## Coração mais forte quanto mais perto o monstro; música quando há perseguição.
+func _update_tension(delta: float, w: Node, marked: bool) -> void:
+	var dist := 99.0
+	var chasing := false
+	if w and w.monster:
+		dist = w.monster.global_position.distance_to(global_position)
+		chasing = w.monster.state == 4 and w.monster.marked_peer != 0 # CHASE
+	var near := clampf(1.0 - (dist - 2.0) / 10.0, 0.0, 1.0)
+	var heart_level := 1.0 if marked else near
+	if heart_level > 0.05:
+		if not heart_audio.playing:
+			heart_audio.play()
+		heart_audio.volume_db = lerpf(-24.0, 0.0, heart_level)
+		heart_audio.pitch_scale = lerpf(0.9, 1.35, heart_level)
+	elif heart_audio.playing:
+		heart_audio.stop()
+	var target_db := -80.0
+	if chasing:
+		target_db = -3.0 if marked else -12.0
+	if target_db > -79.0 and not chase_audio.playing:
+		chase_audio.play()
+	chase_audio.volume_db = move_toward(chase_audio.volume_db, target_db, delta * (60.0 if target_db > chase_audio.volume_db else 15.0))
+	if chase_audio.volume_db <= -79.0 and chase_audio.playing:
+		chase_audio.stop()
+	if hud:
+		hud.set_tension(maxf(near, 1.0 if marked else 0.0))
+
+
+## Poeira flutuando no ar, visível na luz da lanterna.
+func _add_dust() -> void:
+	var dust := CPUParticles3D.new()
+	dust.amount = 90
+	dust.lifetime = 6.0
+	dust.preprocess = 6.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(3.0, 1.5, 3.0)
+	dust.gravity = Vector3(0, -0.02, 0)
+	dust.initial_velocity_min = 0.02
+	dust.initial_velocity_max = 0.08
+	dust.direction = Vector3(0, 1, 0)
+	dust.spread = 180.0
+	dust.local_coords = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.012, 0.012)
+	var m := StandardMaterial3D.new()
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = Color(0.9, 0.85, 0.75, 0.5)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	q.material = m
+	dust.mesh = q
+	dust.position = Vector3(0, 0, -2.0)
+	camera.add_child(dust)

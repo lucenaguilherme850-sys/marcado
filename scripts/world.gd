@@ -74,9 +74,12 @@ var _elevator_label: Label3D
 var _win_check := 0.0
 var _rng := RandomNumberGenerator.new()
 
-var _mat_wall := _mat(Color(0.42, 0.41, 0.38))
-var _mat_floor := _mat(Color(0.22, 0.21, 0.20))
-var _mat_ceiling := _mat(Color(0.28, 0.28, 0.28))
+var _mat_wall := _dirty_mat(Color(0.46, 0.44, 0.38), 0.55, 3.0)
+var _mat_floor := _dirty_mat(Color(0.24, 0.22, 0.2), 0.6, 1.5)
+var _mat_ceiling := _dirty_mat(Color(0.3, 0.29, 0.27), 0.5, 2.0)
+var _lights: Array[OmniLight3D] = []
+var _ambient_timer := 8.0
+var _ambient_variants: Dictionary = {}
 var _mat_prop := _mat(Color(0.35, 0.32, 0.28))
 var _mat_crate := _mat(Color(0.33, 0.28, 0.2))
 var _mat_closet := _mat(Color(0.25, 0.18, 0.12))
@@ -112,8 +115,9 @@ func _init() -> void:
 	add_child(monster)
 
 	var amb := AudioStreamPlayer.new()
-	amb.stream = SFX.drone()
-	amb.volume_db = -14.0
+	amb.stream = SFX.get_sound("drone")
+	amb.bus = "Mundo"
+	amb.volume_db = -12.0
 	amb.autoplay = true
 	add_child(amb)
 
@@ -188,12 +192,16 @@ func _build_level() -> void:
 				"H":
 					_make_closet(c)
 				"L":
-					_add_light(p, 5.0, 0.55, _rng.randf() < 0.35)
+					var r := _rng.randf()
+					if r < 0.15:
+						pass # lâmpada queimada: fica escuro de propósito
+					else:
+						_add_light(p, 5.5, 0.5, r < 0.5)
 				"S":
 					lobby_cells.append(c)
 
 	# Saguão: luz própria e lugares de nascimento perto do portão.
-	_add_light(cell_to_world(Vector2i(3, 13)), 8.0, 0.7, false)
+	_add_light(cell_to_world(Vector2i(3, 13)), 8.0, 0.6, false)
 	for c in lobby_cells:
 		if c.x >= 4 and c.y >= 11 and c.y <= 15:
 			spawn_points.append(cell_to_world(c) + Vector3(0, 0.1, 0))
@@ -287,9 +295,26 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.position = p + Vector3(0, WALL_H - 0.3, 0)
 	light.omni_range = light_range
 	light.light_energy = energy
-	light.light_color = Color(1.0, 0.85, 0.65)
+	light.light_color = Color(1.0, 0.82, 0.6)
+	light.shadow_enabled = true
+	light.light_volumetric_fog_energy = 1.5
 	light.set_meta("base", energy)
 	add_child(light)
+	_lights.append(light)
+	# Lâmpada visível no teto
+	var bulb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.08
+	sm.height = 0.16
+	bulb.mesh = sm
+	var bm := StandardMaterial3D.new()
+	bm.emission_enabled = true
+	bm.emission = Color(1.0, 0.8, 0.55)
+	bm.albedo_color = Color(1, 0.9, 0.7)
+	bulb.material_override = bm
+	bulb.position = Vector3(0, 0.15, 0)
+	light.add_child(bulb)
+	light.set_meta("bulb", bm)
 	if flicker:
 		_flicker_lights.append(light)
 
@@ -318,12 +343,25 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color.BLACK
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.08, 0.08, 0.1)
-	env.ambient_light_energy = 0.4
+	env.ambient_light_color = Color(0.07, 0.07, 0.09)
+	env.ambient_light_energy = 0.3 # bem escuro: a lanterna é a principal fonte de luz
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.02, 0.02, 0.03)
-	env.fog_density = 0.05
+	env.fog_light_color = Color(0.015, 0.015, 0.02)
+	env.fog_density = 0.035
+	# Neblina volumétrica: a luz da lanterna e das lâmpadas vira "feixe" no ar (só no Forward+).
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.015
+	env.volumetric_fog_albedo = Color(0.8, 0.78, 0.72)
+	env.volumetric_fog_length = 30.0
+	env.ssao_enabled = true
+	env.ssao_intensity = 2.5
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.75 # cores lavadas, de prédio abandonado
+	env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -425,9 +463,8 @@ func open_gate() -> void:
 # --- Rodada (anfitrião) ---
 
 func _process(delta: float) -> void:
-	for l in _flicker_lights:
-		if randf() < 0.04:
-			l.light_energy = 0.0 if l.light_energy > 0.1 else l.get_meta("base")
+	_update_lights()
+	_update_ambient_events(delta)
 	if round_running and ended == "" and _is_host():
 		_win_check -= delta
 		if _win_check <= 0.0:
@@ -548,7 +585,8 @@ func request_fuse(index: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _fuse_sound(index: int) -> void:
 	var a := AudioStreamPlayer3D.new()
-	a.stream = SFX.pickup()
+	a.bus = "Mundo"
+	a.stream = SFX.get_sound("pickup")
 	a.position = fuse_nodes[index].position
 	add_child(a)
 	a.play()
@@ -585,6 +623,93 @@ func _box(center: Vector3, size: Vector3, material: Material) -> StaticBody3D:
 	body.add_child(mesh)
 	add_child(body)
 	return body
+
+
+# --- Clima: luzes e sons de fundo ---
+
+func _update_lights() -> void:
+	# Lâmpadas perto do monstro enlouquecem: é o aviso de que ele está por perto.
+	var mpos: Vector3 = monster.global_position if monster and monster.is_inside_tree() else Vector3(-999, 0, -999)
+	var active: bool = round_running and ended == ""
+	for l in _lights:
+		var base: float = l.get_meta("base")
+		var d := Vector2(l.position.x - mpos.x, l.position.z - mpos.z).length()
+		var e := l.light_energy
+		if active and d < 7.0:
+			if randf() < 0.3:
+				e = 0.0 if randf() < 0.6 else base * randf_range(0.3, 1.2)
+		elif l in _flicker_lights:
+			if randf() < 0.03:
+				e = 0.0 if e > 0.05 else base
+		else:
+			e = base
+		l.light_energy = e
+		var bm: StandardMaterial3D = l.get_meta("bulb")
+		bm.emission_energy_multiplier = 0.1 if e < 0.05 else 1.5
+
+
+func _update_ambient_events(delta: float) -> void:
+	# Sons soltos pelo prédio (rangidos, batidas, gotas, portas), só no computador de cada um.
+	var me := local_player()
+	if me == null or not round_running:
+		return
+	_ambient_timer -= delta
+	if _ambient_timer > 0.0:
+		return
+	_ambient_timer = randf_range(6.0, 16.0)
+	var kinds := ["creak", "creak", "knock", "drip", "drip", "slam", "whisper"]
+	var kind: String = kinds[randi() % kinds.size()]
+	var pos := me.global_position
+	for i in 12:
+		var cand := random_nav_point()
+		var d := cand.distance_to(me.global_position)
+		if d > 6.0 and d < 18.0:
+			pos = cand
+			break
+	var a := AudioStreamPlayer3D.new()
+	a.stream = _ambient_sound(kind)
+	a.bus = "Mundo"
+	a.unit_size = 4.0 if kind != "whisper" else 2.0
+	a.max_distance = 30.0
+	a.volume_db = randf_range(-6.0, 0.0)
+	a.position = pos + Vector3(0, randf_range(0.5, 2.5), 0)
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+
+
+func _ambient_sound(kind: String) -> AudioStream:
+	# Usa o arquivo de assets/sons se existir; senão alterna entre 3 versões geradas.
+	if ResourceLoader.exists(SFX.SOUND_DIR + kind + ".ogg") or ResourceLoader.exists(SFX.SOUND_DIR + kind + ".wav"):
+		return SFX.get_sound(kind)
+	if not _ambient_variants.has(kind):
+		var script: GDScript = SFX
+		_ambient_variants[kind] = [script.call(kind), script.call(kind), script.call(kind)]
+	var list: Array = _ambient_variants[kind]
+	return list[randi() % list.size()]
+
+
+static func _dirty_mat(c: Color, dirt: float, scale: float) -> StandardMaterial3D:
+	# Material com manchas (ruído), para as paredes não parecerem lisas e limpas.
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.012
+	noise.fractal_octaves = 5
+	var ramp := Gradient.new()
+	ramp.set_color(0, c * (1.0 - dirt))
+	ramp.set_color(1, c)
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.noise = noise
+	tex.color_ramp = ramp
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE / scale
+	m.roughness = 0.95
+	return m
 
 
 static func _mat(c: Color) -> StandardMaterial3D:

@@ -24,7 +24,7 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.custom_minimum_size = Vector2(560, 0)
-	_panel.position = Vector2(-280, -300)
+	_panel.position = Vector2(-280, -340)
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
@@ -100,6 +100,17 @@ func _ready() -> void:
 	fov.value = Settings.get_value("fov")
 	fov.value_changed.connect(func(v): Settings.set_value("fov", v); _refresh())
 	box.add_child(fov)
+
+	var vol_label := Label.new()
+	vol_label.text = "Volume geral"
+	box.add_child(vol_label)
+	var vol := HSlider.new()
+	vol.min_value = 0.0
+	vol.max_value = 1.0
+	vol.step = 0.05
+	vol.value = Settings.get_value("volume")
+	vol.value_changed.connect(func(v): Settings.set_value("volume", v))
+	box.add_child(vol)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
