@@ -7,6 +7,7 @@ var _fuse_boxes: Array[ColorRect] = []
 var _stamina_bar: ColorRect
 var _stamina_bg: ColorRect
 var _fuse_label: Label
+var _debug: Label
 
 
 func _ready() -> void:
@@ -56,6 +57,14 @@ func _ready() -> void:
 	root.add_child(hint)
 	get_tree().create_timer(12.0).timeout.connect(func(): if is_instance_valid(hint): hint.queue_free())
 
+	# Diagnóstico no canto inferior esquerdo (protótipo). F3 esconde.
+	_debug = Label.new()
+	_debug.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_debug.position = Vector2(12, -70)
+	_debug.modulate = Color(0.6, 1, 0.6, 0.85)
+	_debug.add_theme_font_size_override("font_size", 13)
+	root.add_child(_debug)
+
 	# Estamina embaixo, no meio.
 	_stamina_bg = ColorRect.new()
 	_stamina_bg.color = Color(0, 0, 0, 0.4)
@@ -81,3 +90,12 @@ func set_fuses(found: int) -> void:
 	for i in FUSE_COUNT:
 		_fuse_boxes[i].color = Color(0.95, 0.8, 0.3) if i < found else Color(0.25, 0.25, 0.25)
 	_fuse_label.text = "FUSÍVEIS %d/%d" % [found, FUSE_COUNT]
+
+
+func set_debug(text: String) -> void:
+	_debug.text = text
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F3:
+		_debug.visible = not _debug.visible

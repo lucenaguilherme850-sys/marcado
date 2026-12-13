@@ -8,6 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
+const VERSION := "0.1.3"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6
@@ -21,6 +22,7 @@ var allow_fewer_players := false
 
 
 func _ready() -> void:
+	print("[Marcado] versão ", VERSION, " | Godot ", Engine.get_version_info().string)
 	_setup_input()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)

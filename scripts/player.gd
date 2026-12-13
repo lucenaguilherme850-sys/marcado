@@ -128,6 +128,7 @@ func _ready() -> void:
 	name_tag.visible = not mine
 	name_tag.text = str(Net.players.get(name.to_int(), "Jogador"))
 	Net.players_changed.connect(func(): name_tag.text = str(Net.players.get(name.to_int(), "Jogador")))
+	print("[Marcado] boneco ", name, " criado. Eu controlo este? ", mine)
 	if mine:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		hud = preload("res://scripts/hud.gd").new()
@@ -198,6 +199,11 @@ func _local_movement(delta: float) -> void:
 
 	if hud:
 		hud.set_stamina(stamina / STAMINA_MAX, exhausted)
+		var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		hud.set_debug("v%s | jogador %s | controla: %s | no chão: %s | mouse preso: %s\nteclas WASD: (%.1f, %.1f) | posição: (%.1f, %.1f, %.1f)" % [
+			Net.VERSION, name, "sim" if is_multiplayer_authority() else "NÃO",
+			"sim" if is_on_floor() else "não", "sim" if mouse_ok else "não (clique na tela)",
+			input.x, input.y, global_position.x, global_position.y, global_position.z])
 
 
 func _head_bob(delta: float, moving: bool) -> void:

@@ -193,7 +193,7 @@ func _build_menu() -> void:
 	box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "protótipo - fase 1"
+	sub.text = "protótipo - fase 1 - versão %s" % Net.VERSION
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate = Color(1, 1, 1, 0.5)
 	box.add_child(sub)
