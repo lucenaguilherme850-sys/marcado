@@ -131,6 +131,11 @@ func _add_key(action: String, keys: Array) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action)
 	for k in keys:
+		# Posição física da tecla (funciona em qualquer layout de teclado)...
 		var ev := InputEventKey.new()
 		ev.physical_keycode = k
 		InputMap.action_add_event(action, ev)
+		# ...e a letra em si, para teclados ou acesso remoto que não enviam a posição física.
+		var ev2 := InputEventKey.new()
+		ev2.keycode = k
+		InputMap.action_add_event(action, ev2)

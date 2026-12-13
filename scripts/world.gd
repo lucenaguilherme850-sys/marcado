@@ -52,8 +52,10 @@ func spawn_player(peer_id: int) -> void:
 	if players_root.has_node(str(peer_id)):
 		return
 	var i := players_root.get_child_count()
-	var pos := Vector3(-5.0 + (i % 3) * 1.5, 0.1, -1.5 + (i / 3) * 3.0)
-	spawner.spawn([peer_id, pos])
+	# Duas filas de 3 no saguão, alinhadas com a entrada do corredor.
+	var pos := Vector3(-2.0 - (i / 2) * 1.5, 0.1, -0.6 + (i % 2) * 1.2)
+	# Todos começam olhando para o corredor (eixo +X), não para a parede do saguão.
+	spawner.spawn([peer_id, pos, -PI / 2.0])
 
 
 func despawn_player(peer_id: int) -> void:
@@ -66,6 +68,7 @@ func _spawn_player(data: Variant) -> Node:
 	var p: CharacterBody3D = PLAYER_SCRIPT.new()
 	p.name = str(data[0])
 	p.position = data[1]
+	p.rotation.y = data[2]
 	return p
 
 

@@ -45,6 +45,17 @@ func _ready() -> void:
 	dot.position = Vector2(-2, -2)
 	root.add_child(dot)
 
+	# Dica de controles, some depois de alguns segundos.
+	var hint := Label.new()
+	hint.text = "Clique na tela do jogo para controlar\nWASD andar  |  Mouse olhar  |  Shift correr  |  Ctrl ou C agachar  |  F lanterna  |  Esc soltar o mouse"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.position = Vector2(-330, -110)
+	hint.custom_minimum_size = Vector2(660, 0)
+	hint.modulate = Color(1, 1, 1, 0.8)
+	root.add_child(hint)
+	get_tree().create_timer(12.0).timeout.connect(func(): if is_instance_valid(hint): hint.queue_free())
+
 	# Estamina embaixo, no meio.
 	_stamina_bg = ColorRect.new()
 	_stamina_bg.color = Color(0, 0, 0, 0.4)
