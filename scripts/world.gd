@@ -36,6 +36,8 @@ var gate_opened := false
 var ride_active := false
 var monster_start_cell := Vector2i(40, 7)
 var _dead_lights := 0.15
+var _light_color := Color(1.0, 0.82, 0.6)
+var _env: Environment
 var _door_counter := 0
 var _warn_cd := 0.0
 var _elevator_floor_label: Label3D
@@ -80,6 +82,7 @@ var _mat_wood := _dirty_mat(Color(0.28, 0.2, 0.13), 0.5, 2.0)
 var _mat_cardboard := _dirty_mat(Color(0.45, 0.36, 0.22), 0.4, 2.0)
 var _mat_linen := _dirty_mat(Color(0.55, 0.53, 0.48), 0.5, 2.0)
 var _mat_brick := _brick_mat()
+var _mat_baseboard := _mat(Color(0.1, 0.085, 0.07))
 
 
 func _init() -> void:
@@ -141,6 +144,12 @@ func _load_floor(i: int) -> void:
 	fuse_count = data.fuses
 	monster_start_cell = data.monster_start
 	_dead_lights = data.dead_lights
+	_light_color = data.light
+	_mat_wall = _dirty_mat(data.wall, 0.55, 3.0)
+	_mat_floor = _dirty_mat(data.floor, 0.6, 1.5)
+	_mat_ceiling = _dirty_mat(data.ceiling, 0.5, 2.0)
+	if _env:
+		_env.fog_density = data.fog
 	fuses_taken = []
 	fuse_cells = []
 	_rng.seed = 1234 + i * 977
@@ -417,6 +426,8 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		# Folha da porta presa numa dobradiça: balança quando alguém (ou algo) chega perto.
 		var dir0 := Vector3(sides[0].x, 0, sides[0].y)
 		var perp := Vector3(-dir0.z, 0, dir0.x)
+		for sd in [-1.0, 1.0]:
+			_deco(level, p + perp * sd * 0.76 + Vector3(0, 1.15, 0), Vector3(0.12 if absf(perp.x) > 0.5 else 0.2, 2.3, 0.12 if absf(perp.z) > 0.5 else 0.2), _mat_baseboard)
 		var hinge := Node3D.new()
 		hinge.position = p + perp * 0.7
 		level.add_child(hinge)
@@ -633,7 +644,11 @@ func _build_level() -> void:
 				while x < width and tile(Vector2i(x, y)) == "#":
 					x += 1
 				var run := x - start
-				_box(Vector3((start + run / 2.0) * CELL, WALL_H / 2.0, y * CELL + CELL / 2.0), Vector3(run * CELL, WALL_H, CELL), _mat_wall)
+				var wall_center := Vector3((start + run / 2.0) * CELL, WALL_H / 2.0, y * CELL + CELL / 2.0)
+				_box(wall_center, Vector3(run * CELL, WALL_H, CELL), _mat_wall)
+				# Rodapé escuro dos dois lados da parede (só visual).
+				for side in [-1.0, 1.0]:
+					_deco(level, Vector3(wall_center.x, 0.07, wall_center.z + side * (CELL / 2.0 + 0.012)), Vector3(run * CELL, 0.14, 0.03), _mat_baseboard)
 			else:
 				x += 1
 
@@ -763,7 +778,7 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.position = p + Vector3(0, WALL_H - 0.3, 0)
 	light.omni_range = light_range
 	light.light_energy = energy
-	light.light_color = Color(1.0, 0.82, 0.6)
+	light.light_color = _light_color
 	light.shadow_enabled = true
 	light.light_volumetric_fog_energy = 1.5
 	light.set_meta("base", energy)
@@ -839,6 +854,7 @@ func _build_environment() -> void:
 	env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
+	_env = env
 	add_child(we)
 
 

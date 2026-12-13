@@ -7,6 +7,7 @@ const FLOORS := [
 	{
 		"name": "1º ANDAR", "label": "FUSÍVEIS", "item": "fusível", "fuses": 5, "notes": 5,
 		"monster_start": Vector2i(40, 7), "dead_lights": 0.15,
+		"wall": Color(0.46, 0.44, 0.38), "floor": Color(0.24, 0.22, 0.2), "ceiling": Color(0.3, 0.29, 0.27), "light": Color(1.0, 0.82, 0.6), "fog": 0.035,
 		"map": """
 ##############################################
 ###########.P.F.P#...F..####F......#PP.F..####
@@ -40,6 +41,7 @@ const FLOORS := [
 	{
 		"name": "2º ANDAR", "label": "DISJUNTORES", "item": "disjuntor", "fuses": 4, "notes": 4,
 		"monster_start": Vector2i(2, 22), "dead_lights": 0.3,
+		"wall": Color(0.36, 0.42, 0.38), "floor": Color(0.17, 0.2, 0.19), "ceiling": Color(0.26, 0.29, 0.28), "light": Color(0.82, 0.95, 0.85), "fog": 0.042,
 		"map": """
 ##############################################
 ##P...P..P#.........####..F.....#......P######
@@ -73,6 +75,7 @@ const FLOORS := [
 	{
 		"name": "ÚLTIMO ANDAR", "label": "FUSÍVEIS-MESTRES", "item": "fusível-mestre", "fuses": 3, "notes": 4,
 		"monster_start": Vector2i(8, 25), "dead_lights": 0.45,
+		"wall": Color(0.43, 0.33, 0.29), "floor": Color(0.26, 0.18, 0.12), "ceiling": Color(0.24, 0.2, 0.18), "light": Color(1.0, 0.68, 0.42), "fog": 0.05,
 		"map": """
 ##############################################
 ##......P#PF...H.#.......#.....H.#.H.....#####

@@ -250,6 +250,11 @@ func _build_menu() -> void:
 	_solo_check.text = "Modo teste (começar com menos de 4)"
 	box.add_child(_solo_check)
 
+	var howto := Button.new()
+	howto.text = "Como jogar"
+	howto.pressed.connect(_open_howto)
+	box.add_child(howto)
+
 	var gear := Button.new()
 	gear.text = "Configurações (teclas e mouse)"
 	gear.icon = _gear_icon()
@@ -271,6 +276,56 @@ func _build_lobby_overlay() -> void:
 	_lobby_label.modulate = Color(1, 1, 1, 0.75)
 	_lobby_label.visible = false
 	layer.add_child(_lobby_label)
+
+
+func _open_howto() -> void:
+	if has_node("ComoJogar"):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "ComoJogar"
+	layer.layer = 40
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.03, 0.04, 0.96)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.custom_minimum_size = Vector2(760, 0)
+	box.position = Vector2(-380, -300)
+	box.add_theme_constant_override("separation", 12)
+	layer.add_child(box)
+	var title := Label.new()
+	title.text = "COMO JOGAR"
+	title.add_theme_font_size_override("font_size", 34)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var text := Label.new()
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD
+	text.add_theme_font_size_override("font_size", 18)
+	text.text = "\n".join([
+		"OBJETIVO: vocês são eletricistas. Achem os itens amarelos (fusíveis) nas caixas de cada andar, levem TODOS ao elevador e subam até o último andar para escapar.",
+		"",
+		"O MONSTRO: ele fica grudado nas paredes. Se você OLHAR para ele, ele marca você e corre atrás só de você.",
+		"",
+		"COMO ESCAPAR DA MARCA:",
+		"  - Corra (%s) e esconda-se num armário (%s).",
+		"  - Passe a marca: leve o monstro até um amigo. Se o amigo olhar para ele de perto, a marca passa para o amigo.",
+		"  - Dois amigos apontando a lanterna (%s) para ele o paralisam por alguns segundos.",
+		"  - Se ele perder você de vista por um tempo, ele desiste.",
+		"",
+		"ELEVADOR: só sobe com todos dentro e ninguém marcado.",
+		"BILHETES e pichações nas paredes (%s para ler) contam a história do prédio.",
+		"",
+		"Andar: %s | Agachar: %s | Correr: %s | Lanterna: %s | Interagir: %s",
+	]) % [Settings.bind_text("sprint"), Settings.bind_text("interact"), Settings.bind_text("flashlight"), Settings.bind_text("interact"),
+		Settings.bind_text("move_forward") + Settings.bind_text("move_left") + Settings.bind_text("move_back") + Settings.bind_text("move_right"),
+		Settings.bind_text("crouch"), Settings.bind_text("sprint"), Settings.bind_text("flashlight"), Settings.bind_text("interact")]
+	box.add_child(text)
+	var close := Button.new()
+	close.text = "Fechar"
+	close.pressed.connect(layer.queue_free)
+	box.add_child(close)
 
 
 func _open_settings() -> void:
