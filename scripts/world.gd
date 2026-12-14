@@ -492,46 +492,8 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		# esticada para o tamanho exato da folha (antes encolhia e a porta ficava pequena, flutuando no vão)
 		_trocar_por_modelo(leaf, "porta", Vector3(0.06, 2.05, 0.8), 90.0, p.y, Vector3.ZERO, true)
 		var base := atan2(dir0.x, dir0.z)
-		hinge.rotation.y = base + 0.5 * PI / 2.0
+		hinge.rotation.y = base # aberta, encostada no batente: não mexe nem range quando alguém passa
 		_doors.append({"hinge": hinge, "base": base, "amount": 0.5, "near": false, "cd": 0.0, "pos": p})
-
-
-func _update_doors(delta: float) -> void:
-	if _doors.is_empty():
-		return
-	var actors: Array[Vector3] = []
-	for pl in players_root.get_children():
-		actors.append(pl.global_position)
-	if monster and monster.is_inside_tree() and round_running:
-		actors.append(monster.global_position)
-	var me := local_player()
-	for d in _doors:
-		var near := false
-		for a in actors:
-			if Vector2(a.x - d.pos.x, a.z - d.pos.z).length() < 2.4:
-				near = true
-				break
-		d.cd -= delta
-		if near != d.near:
-			d.near = near
-			if d.cd <= 0.0 and me and me.global_position.distance_to(d.pos) < 10.0:
-				d.cd = 2.5
-				_door_creak(d.pos)
-		d.amount = lerpf(d.amount, 0.0 if near else 0.5, clampf(delta * 3.0, 0.0, 1.0))
-		d.hinge.rotation.y = d.base + d.amount * PI / 2.0
-
-
-func _door_creak(pos: Vector3) -> void:
-	var a := AudioStreamPlayer3D.new()
-	a.stream = _ambient_sound("creak")
-	a.bus = "Mundo"
-	a.unit_size = 3.0
-	a.max_distance = 20.0
-	a.volume_db = -9.0
-	a.position = pos + Vector3(0, 1.2, 0)
-	add_child(a)
-	a.play()
-	a.finished.connect(a.queue_free)
 
 
 func _make_stairs(c: Vector2i, p: Vector3) -> void:
@@ -1149,7 +1111,6 @@ func open_gate() -> void:
 func _process(delta: float) -> void:
 	_update_lights()
 	_update_shadows(delta)
-	_update_doors(delta)
 	_auto_close_elevator(delta)
 	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
@@ -1228,13 +1189,13 @@ func _begin_ride() -> void:
 	monster.reset_idle(monster.position)
 	var next := floor_idx + 1
 	_ride_fx.rpc(next)
-	await get_tree().create_timer(3.0).timeout
+	await get_tree().create_timer(1.2).timeout
 	if not is_inside_tree() or ended != "":
 		ride_active = false
 		return
 	_load_floor(next)
 	start_round(false)
-	await get_tree().create_timer(3.0).timeout
+	await get_tree().create_timer(1.6).timeout
 	if not is_inside_tree():
 		return
 	# Quem por algum motivo ficou fora da cabine (só em teste) vai para a frente do elevador.
@@ -1244,7 +1205,7 @@ func _begin_ride() -> void:
 			p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), PI / 2.0)
 		i += 1
 	_ride_done.rpc(next)
-	await get_tree().create_timer(1.5).timeout
+	await get_tree().create_timer(0.8).timeout
 	ride_active = false
 
 
@@ -1255,23 +1216,23 @@ func _ride_fx(next_floor: int) -> void:
 	if _cab_sound:
 		_cab_sound.play()
 	# A cabine treme o tempo todo da viagem, com trancos no começo e no fim.
-	for k in range(20):
-		get_tree().create_timer(1.0 + 0.25 * k).timeout.connect(func():
+	for k in range(10):
+		get_tree().create_timer(0.6 + 0.22 * k).timeout.connect(func():
 			var who := local_player()
 			if who and ride_or_tree(): who._shake = maxf(who._shake, 0.45 if k == 0 else 0.18))
 	# A luz da cabine pisca quando o motor pega.
 	if _cab_light:
 		var tw := create_tween()
-		for k in 6:
-			tw.tween_property(_cab_light, "light_energy", 0.15, 0.06).set_delay(0.25 if k == 0 else 0.5)
+		for k in 3:
+			tw.tween_property(_cab_light, "light_energy", 0.15, 0.06).set_delay(0.6 if k == 0 else 0.45)
 			tw.tween_property(_cab_light, "light_energy", 0.7, 0.08)
-	get_tree().create_timer(3.5).timeout.connect(func():
+	get_tree().create_timer(1.6).timeout.connect(func():
 		if _cab_floor_label: _cab_floor_label.text = str(next_floor + 1))
 	var lines: Array = LORE.RIDE_LINES[mini(next_floor - 1, LORE.RIDE_LINES.size() - 1)]
 	for k in lines.size():
-		get_tree().create_timer(1.2 + 1.7 * k).timeout.connect(func():
+		get_tree().create_timer(0.5 + 0.8 * k).timeout.connect(func():
 			var me := local_player()
-			if me and ride_or_tree(): me.show_message(lines[k], 2.0))
+			if me and ride_or_tree(): me.show_message(lines[k], 1.0))
 
 
 func ride_or_tree() -> bool:
@@ -1283,9 +1244,11 @@ func _ride_done(next_floor: int) -> void:
 	var me := local_player()
 	if me:
 		me._shake = 0.6 # tranco do elevador parando
+	if _cab_sound and _cab_sound.playing:
+		_cab_sound.stop()
 		me.show_message(LORE.FLOOR_INTRO[mini(next_floor, LORE.FLOOR_INTRO.size() - 1)], 7.0)
 	_doors_closed_for = 0.0
-	get_tree().create_timer(0.8).timeout.connect(func():
+	get_tree().create_timer(0.15).timeout.connect(func():
 		set_elevator_doors(true)
 		get_tree().create_timer(1.5).timeout.connect(func(): ride_active = false))
 
@@ -1341,7 +1304,7 @@ func set_elevator_doors(open: bool) -> void:
 		a.play()
 		a.finished.connect(a.queue_free)
 	for panel in _elev_panels:
-		create_tween().tween_property(panel, "position:z", _elev_center_z + (1.3 if open else 0.0), 1.0)
+		create_tween().tween_property(panel, "position:z", _elev_center_z + (1.3 if open else 0.0), 0.7)
 
 
 func _update_elevator(open: bool) -> void:
