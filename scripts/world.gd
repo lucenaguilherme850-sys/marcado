@@ -1339,6 +1339,11 @@ func restart_round() -> void:
 	for p in players_root.get_children():
 		p.teleport.rpc_id(p.name.to_int(), lobby_spot(i), -PI / 2.0)
 		i += 1
+	# Quem perdeu como rato precisa voltar a ser gente, senão ninguém liga a cama elétrica.
+	_carry.clear()
+	for pl in players_root.get_children():
+		if pl.is_rat:
+			pl.set_rat.rpc_id(pl.name.to_int(), false, lobby_spot(0))
 	start_round()
 
 
@@ -1771,6 +1776,9 @@ func request_fuse(index: int) -> void:
 	var p := get_player(sender if sender != 0 else 1)
 	if p == null or p.global_position.distance_to(fuse_nodes[index].global_position) > 3.0:
 		return
+	if not _fuse_has_helper(p, fuse_nodes[index].global_position):
+		_announce.rpc("A caixa é pesada: precisa de um amigo ao lado para ajudar a abrir.")
+		return
 	fuses_taken[index] = true
 	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
 	_fuse_sound.rpc(index)
@@ -1781,12 +1789,26 @@ func request_fuse(index: int) -> void:
 		monster.enrage(float(found) / fuse_count) # como no Devour: a cada item ele fica mais bravo
 		_rage_fx.rpc()
 	if found == fuse_count:
-		monster.vanish()
-		_announce.rpc("A energia do andar voltou! As luzes acenderam e o monstro sumiu.")
+		# O monstro NÃO some: ele fica furioso até todos chegarem ao elevador (corrida final).
+		monster.enrage(1.0)
+		_rage_fx.rpc()
 		if floor_idx == FLOORS_DATA.FLOORS.size() - 1:
-			_announce.rpc("Tudo no lugar! Corram para o elevador (lado direito). Quem estiver marcado não pode entrar: passem a marca ou despistem ele antes.")
+			_announce.rpc("Tudo no lugar! Corram para o elevador (lado direito). O monstro está furioso e quem estiver marcado não pode entrar: passem a marca ou despistem ele.")
 		else:
-			_announce.rpc("O elevador tem energia! Entrem todos nele (lado direito), sem ninguém marcado.")
+			_announce.rpc("O elevador tem energia! O monstro está furioso: entrem todos nele (lado direito), sem ninguém marcado.")
+
+
+## Cooperação obrigatória: com 2+ jogadores, outro jogador (que não seja rato) precisa estar
+## perto da caixa. Sozinho (modo teste) ou sem ninguém mais vivo, dispensa o ajudante.
+func _fuse_has_helper(taker: Node3D, at: Vector3) -> bool:
+	var others := 0
+	for pl in players_root.get_children():
+		if pl == taker or pl.is_rat:
+			continue
+		others += 1
+		if pl.global_position.distance_to(at) <= 6.0:
+			return true
+	return others == 0
 
 
 @rpc("authority", "call_local", "reliable")
