@@ -171,6 +171,7 @@ func _load_floor(i: int) -> void:
 	_build_nav()
 	_build_notes()
 	_build_graffiti()
+	if OS.get_environment("SEM_DETALHES") == "": preload("res://scripts/details.gd").build(self)
 	for k in fuse_count:
 		fuse_nodes.append(_make_fuse(k))
 		fuse_cells.append(k)
@@ -816,9 +817,6 @@ func _build_level() -> void:
 				var run := x - start
 				var wall_center := Vector3((start + run / 2.0) * CELL, WALL_H / 2.0, y * CELL + CELL / 2.0)
 				_box(wall_center, Vector3(run * CELL, WALL_H, CELL), _mat_wall)
-				# Rodapé escuro dos dois lados da parede (só visual).
-				for side in [-1.0, 1.0]:
-					_deco(level, Vector3(wall_center.x, 0.07, wall_center.z + side * (CELL / 2.0 + 0.012)), Vector3(run * CELL, 0.14, 0.03), _mat_baseboard)
 			else:
 				x += 1
 
@@ -956,7 +954,7 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.omni_range = light_range
 	light.light_energy = energy
 	light.light_color = _light_color
-	light.shadow_enabled = true
+	light.shadow_enabled = not modo_leve() # no modo leve só as lâmpadas mais perto fazem sombra (ver _update_shadows)
 	light.shadow_bias = 0.12
 	light.shadow_normal_bias = 2.5
 	light.light_volumetric_fog_energy = 1.5
@@ -1024,7 +1022,7 @@ func _build_environment() -> void:
 	env.volumetric_fog_length = 30.0
 	env.ssao_enabled = true
 	env.ssao_intensity = 2.5
-	env.glow_enabled = true
+	env.glow_enabled = not modo_leve() # brilho pesa muito em placa simples
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -1135,6 +1133,7 @@ func open_gate() -> void:
 
 func _process(delta: float) -> void:
 	_update_lights()
+	_update_shadows(delta)
 	_update_doors(delta)
 	_auto_close_elevator(delta)
 	_update_phone(delta, local_player())
@@ -1561,3 +1560,34 @@ func _auto_close_elevator(delta: float) -> void:
 	_doors_closed_for += delta
 	if _doors_closed_for > 2.5:
 		set_elevator_doors(false)
+
+
+## Placa de vídeo simples (o Godot caiu para o modo Compatibility/OpenGL): o jogo usa menos efeitos.
+static func modo_leve() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+var _shadow_cd := 0.0
+
+## No modo leve, só as 3 lâmpadas mais perto de quem joga fazem sombra (sombra de lâmpada é o que mais pesa).
+func _update_shadows(delta: float) -> void:
+	if not modo_leve() or _lights.is_empty():
+		return
+	_shadow_cd -= delta
+	if _shadow_cd > 0.0:
+		return
+	_shadow_cd = 0.4
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var from := cam.global_position
+	var order := _lights.duplicate()
+	order.sort_custom(func(a, b): return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
+	for i in order.size():
+		order[i].shadow_enabled = i < 3
+
+
+func _ready() -> void:
+	if modo_leve():
+		# Antisserrilhado MSAA custa caro em placa simples (no modo leve ele fica desligado).
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
