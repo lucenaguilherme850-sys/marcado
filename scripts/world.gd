@@ -1694,3 +1694,20 @@ func _build_window(c: Vector2i) -> void:
 	cs.shape = bs
 	body.add_child(cs)
 	level.add_child(body)
+
+
+## Atalho de teste (F9): completa a missão do andar e sobe para o próximo; no último andar, vence.
+@rpc("any_peer", "call_local", "reliable")
+func debug_skip_floor() -> void:
+	if not _is_host() or ride_active or ended != "" or not round_running:
+		return
+	for k in fuse_count:
+		fuses_taken[k] = true
+	monster.vanish()
+	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
+	if floor_idx >= FLOORS_DATA.FLOORS.size() - 1:
+		_announce.rpc("F9: andar pulado. Vocês escaparam!")
+		_finish("win")
+	else:
+		_announce.rpc("F9: pulando para o próximo andar...")
+		_begin_ride()

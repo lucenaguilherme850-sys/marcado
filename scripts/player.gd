@@ -221,6 +221,10 @@ func _input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("release_mouse"):
 		_open_settings()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		var wf := _world()
+		if wf:
+			wf.debug_skip_floor.rpc_id(1) # atalho de teste: pula para o próximo andar
 	elif event.is_action_pressed("uv_light") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 		_toggle_uv()
 	elif event.is_action_pressed("flashlight"):
