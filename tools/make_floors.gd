@@ -12,7 +12,7 @@ extends SceneTree
 ##   # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador  T escada lacrada
 ##   L lâmpada  F caixa (pode ter fusível)  H armário (esconderijo)
 ##   s sofá  b cama  m mesa (com cadeiras)  e estante  c caixas  g geladeira  P móvel qualquer
-##   Z fresta na parede (passa de lado)  B buraco na parede (passa agachado)
+##   Z fresta na parede (passa de lado)  B buraco na parede (passa agachado)  K cama elétrica
 ## Os móveis ficam encostados na parede mais próxima, virados para dentro do cômodo.
 
 const W := 46
@@ -183,6 +183,7 @@ func _floor1() -> String:
 	# lâmpadas dos corredores
 	_lights([Vector2i(12, 6), Vector2i(20, 7), Vector2i(28, 6), Vector2i(36, 7), Vector2i(12, 20), Vector2i(20, 19),
 		Vector2i(28, 20), Vector2i(36, 19), Vector2i(8, 9), Vector2i(9, 16), Vector2i(26, 13), Vector2i(42, 9), Vector2i(42, 17)])
+	_place_bed(37, 10) # cama elétrica numa quitinete
 	_add_gaps(5)
 	return _text()
 
@@ -230,6 +231,7 @@ func _floor2() -> String:
 	_furnish(34, 22, 44, 25, "ccHceFc")
 	_lights([Vector2i(8, 6), Vector2i(20, 7), Vector2i(30, 6), Vector2i(38, 7), Vector2i(8, 20), Vector2i(22, 19),
 		Vector2i(32, 20), Vector2i(2, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	_place_bed(16, 23) # cama elétrica no almoxarifado
 	_add_gaps(5)
 	return _text()
 
@@ -269,6 +271,7 @@ func _floor3() -> String:
 	_furnish(17, 15, 22, 25, "ggFcHm")
 	_lights([Vector2i(5, 12), Vector2i(14, 13), Vector2i(21, 12), Vector2i(30, 6), Vector2i(38, 7), Vector2i(30, 20),
 		Vector2i(38, 19), Vector2i(24, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	_place_bed(12, 17) # cama elétrica no escritório da síndica
 	_add_gaps(5)
 	return _text()
 
@@ -325,7 +328,7 @@ func _template() -> String:
 ## Legenda: # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador
 ##          F caixa de fusível  H armário  L lâmpada  T escada lacrada com tijolos
 ##          s sofá  b cama  m mesa  e estante  c caixas  g geladeira  P móvel qualquer
-##          Z fresta (passa de lado)  B buraco (passa agachado)
+##          Z fresta (passa de lado)  B buraco (passa agachado)  K cama elétrica
 
 const FLOORS := [
 	{
@@ -407,3 +410,11 @@ func _walk_dist(a: Vector2i, b: Vector2i) -> int:
 			dist[n] = dist[c] + 1
 			q.append(n)
 	return 999
+
+
+## Cama elétrica ("K"): no meio de um cômodo, com chão livre em volta para chegar com o rato.
+func _place_bed(x: int, y: int) -> void:
+	g[y][x] = "K"
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not _at(x + d.x, y + d.y) in ".L#D":
+			g[y + d.y][x + d.x] = "."

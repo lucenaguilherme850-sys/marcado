@@ -338,6 +338,26 @@ static func raspar() -> AudioStreamWAV:
 	return _to_wav(data, false)
 
 
+static func choque() -> AudioStreamWAV:
+	# Cama elétrica ligada: zumbido grave de transformador com estalos de faísca.
+	var dur := 7.0
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	var crack := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var hum := sin(t * TAU * 60.0) * 0.35 + sin(t * TAU * 120.0) * 0.25 + sin(t * TAU * 180.0) * 0.1
+		if r.randf() < 0.0009:
+			crack = 1.0
+		crack *= 0.996
+		var v := hum * (0.6 + 0.4 * sin(t * 3.0)) + r.randf_range(-1.0, 1.0) * crack * 0.9
+		data[i] = v * minf(1.0, t * 3.0) * minf(1.0, (dur - t) * 3.0) * 0.6
+	return _to_wav(data, false)
+
+
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

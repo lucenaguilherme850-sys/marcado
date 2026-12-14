@@ -3,7 +3,7 @@ extends RefCounted
 ## Legenda: # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador
 ##          F caixa de fusível  H armário  L lâmpada  T escada lacrada com tijolos
 ##          s sofá  b cama  m mesa  e estante  c caixas  g geladeira  P móvel qualquer
-##          Z fresta (passa de lado)  B buraco (passa agachado)
+##          Z fresta (passa de lado)  B buraco (passa agachado)  K cama elétrica
 
 const FLOORS := [
 	{
@@ -21,7 +21,7 @@ const FLOORS := [
 ########............L...............L........#
 ########..###D######D####..###D######D####...#
 ########L.#b...s.#b.....#..#b...g.#b.....#L..#
-#SSSSSS#..#...L..#..mL.e#..#...L..#...L.c#...#
+#SSSSSS#..#...L..#..mL.e#..#...L..#..KL.c#...#
 #SSSSSS#..#......#......#..#......#......#...#
 #SSSSSSG..#.F...H#..c...#..#.s...H#..F...#.XXE
 #SSSSSSG..###Z########Z##.L############B##.XXE
@@ -68,7 +68,7 @@ const FLOORS := [
 ##......L.......................L............#
 ######D#########D##########D##########D#######
 #g.....g...#e..c....e.#F....e....#c..c....H..#
-#....mL....#.....L....#.....L...F#......L...c#
+#....mL....#....KL....#.....L...F#......L...c#
 #..........Z..........B..........Z...........#
 #...H.....c#.H...c...F#..H....c..#.c...F..e..#
 ##############################################
@@ -96,7 +96,7 @@ const FLOORS := [
 ####D#######D######D####..#..............#.XXE
 #b......#e......#g.....#..#...m...m......#...#
 #.......#......e#.....g#..#H.............#...#
-#......H#.......#......#..#.....s.....c..#.L.#
+#......H#...K...#......#..#.....s.....c..#.L.#
 #.......#.......#......#..###########D####...#
 #.......#.......#......#..............L......#
 #....L..#...mL..#..mL..D......L..............#

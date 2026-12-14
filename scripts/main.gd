@@ -316,13 +316,15 @@ func _open_howto() -> void:
 		"  - Frestas e buracos nas paredes (%s): você passa de lado ou agachado, e ele tem de dar a volta.",
 		"  - Barulho atrai o monstro: correr, abrir porta. Jogue uma garrafa (%s) para mandar ele para outro lugar.",
 		"",
-		"Quando vocês acham todos os itens do andar, as luzes acendem e o monstro some.",
+		"Quando vocês acham todos os itens do andar, as luzes acendem e o monstro some. Cada item achado deixa ele mais bravo.",
+		"",
+		"PEGO PELO MONSTRO? Você vira um RATO. Um amigo te pega no colo (%s), leva até a CAMA ELÉTRICA do andar e liga: depois de uns segundos você volta. O choque faz barulho e chama o monstro. Se todos virarem rato, vocês perdem.",
 		"",
 		"ELEVADOR: só sobe com todos dentro e ninguém marcado.",
 		"BILHETES e pichações nas paredes (%s para ler) contam a história do prédio.",
 		"",
 		"Andar: %s | Agachar: %s | Correr: %s | Lanterna: %s | Interagir: %s",
-	]) % [Settings.bind_text("sprint"), Settings.bind_text("interact"), Settings.bind_text("uv_light"), Settings.bind_text("interact"), Settings.bind_text("throw"), Settings.bind_text("interact"),
+	]) % [Settings.bind_text("sprint"), Settings.bind_text("interact"), Settings.bind_text("uv_light"), Settings.bind_text("interact"), Settings.bind_text("throw"), Settings.bind_text("interact"), Settings.bind_text("interact"),
 		Settings.bind_text("move_forward") + Settings.bind_text("move_left") + Settings.bind_text("move_back") + Settings.bind_text("move_right"),
 		Settings.bind_text("crouch"), Settings.bind_text("sprint"), Settings.bind_text("flashlight"), Settings.bind_text("interact")]
 	box.add_child(text)

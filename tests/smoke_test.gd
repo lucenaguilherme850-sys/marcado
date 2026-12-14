@@ -86,7 +86,7 @@ func _process(delta: float) -> bool:
 		3:
 			# Fica parado: deve ser pego.
 			face(p.global_position + Vector3(1, 0, 0))
-			if w.captures == 1:
+			if w.captures == 1 and not p.is_rat:
 				check(true, "monstro pegou o jogador marcado")
 				check(w.monster.marked_peer == 0, "marca removida depois da captura")
 				check(w.tile(w.world_to_cell(p.global_position)) == "S", "jogador voltou ao saguão")

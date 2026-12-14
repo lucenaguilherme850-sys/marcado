@@ -159,6 +159,11 @@ func _load_floor(i: int) -> void:
 	note_nodes.clear()
 	_doors.clear()
 	gaps.clear()
+	_bed = {}
+	_carry.clear()
+	for pl in players_root.get_children():
+		pl.on_bed = false
+		pl.carried_by = 0
 	scratch_closets.clear()
 	astar = AStarGrid2D.new()
 	_door_counter = 0
@@ -930,8 +935,10 @@ func _build_level() -> void:
 					_hall_cells.append(c)
 				"P", "s", "m", "e", "c", "g", "b":
 					_make_prop(c, p, tile(c))
+				"K":
+					_make_bed(c, p)
 				"F":
-					_box(p + Vector3(0, 0.4, 0), Vector3(0.8, 0.8, 0.8), _mat_crate)
+					_make_fuse_box(c, p)
 					fuse_candidates.append(p + Vector3(0, 0.97, 0))
 				"H":
 					_make_closet(c)
@@ -1369,15 +1376,254 @@ func _ride_done(next_floor: int) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func(): ride_active = false))
 
 
+## Pegou alguém (depois da animação de morte): a pessoa vira um rato, como no Devour.
+## Um amigo pode carregar o rato até a cama elétrica do andar para trazê-lo de volta.
+## O grupo perde quando todos viraram rato ao mesmo tempo.
 func on_player_caught(peer: int) -> void:
 	var p := get_player(peer)
-	if p:
-		p.teleport.rpc_id(peer, lobby_spot(p.get_index()), PI / 2.0 if floor_idx > 0 else -PI / 2.0)
 	captures += 1
+	# quem estava carregando um rato larga ele no chão
+	for rat in _carry.keys():
+		if _carry[rat] == peer:
+			_set_carry.rpc(rat, 0)
+	if p:
+		p.set_rat.rpc_id(peer, true, p.global_position)
 	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
-	_announce.rpc("%s foi pego! (%d/%d)" % [Net.players.get(peer, "Alguém"), captures, MAX_CAPTURES])
-	if captures >= MAX_CAPTURES:
+	_announce.rpc("%s virou um rato! Levem ele até a cama elétrica." % Net.players.get(peer, "Alguém"))
+	await get_tree().create_timer(0.3).timeout
+	if not is_inside_tree():
+		return
+	if players_root.get_child_count() == 1:
+		# jogando sozinho (modo teste): ninguém para carregar o rato, ele volta sozinho
+		await get_tree().create_timer(3.0).timeout
+		if p and is_instance_valid(p) and ended == "":
+			p.set_rat.rpc_id(peer, false, lobby_spot(0))
+		return
+	if _all_rats():
 		_finish("lose")
+
+
+func _all_rats() -> bool:
+	for pl in players_root.get_children():
+		if not pl.is_rat:
+			return false
+	return players_root.get_child_count() > 0
+
+
+# --- Cama elétrica (reviver quem virou rato) ---
+
+var _bed: Dictionary = {} # {pos, top, rat, charging, area}
+var _carry: Dictionary = {} # rato -> quem carrega
+const BED_TIME := 7.0
+
+## Maca de metal com colchão rasgado, tiras de couro, aparelho de choque com mostradores, cabos e luz.
+func _make_bed(c: Vector2i, p: Vector3) -> void:
+	var metal := _mat(Color(0.35, 0.36, 0.37))
+	metal.metallic = 0.6
+	metal.roughness = 0.45
+	var body := _solid(p + Vector3(0, 0.4, 0), Vector3(0.95, 0.8, 1.45))
+	for sx in [-0.42, 0.42]:
+		for sz in [-0.65, 0.65]:
+			_deco(body, Vector3(sx, -0.18, sz), Vector3(0.05, 0.44, 0.05), metal) # pés
+	_deco(body, Vector3(0, 0.05, 0), Vector3(0.95, 0.06, 1.45), metal) # estrado
+	_deco(body, Vector3(0, 0.13, 0), Vector3(0.85, 0.12, 1.35), _mat_linen) # colchão
+	_deco(body, Vector3(0, 0.38, -0.7), Vector3(0.95, 0.55, 0.05), metal) # cabeceira
+	for z in [-0.35, 0.1, 0.5]:
+		_deco(body, Vector3(0, 0.2, z), Vector3(0.9, 0.025, 0.09), _mat(Color(0.18, 0.11, 0.07))) # tiras
+	# aparelho de choque ao lado, com mostradores e uma lâmpada vermelha
+	var box := _deco(level, p + Vector3(0.75, 0.6, -0.5), Vector3(0.4, 1.2, 0.45), _mat(Color(0.25, 0.28, 0.24)))
+	for k in 3:
+		_deco(box, Vector3(-0.21, 0.3 - k * 0.2, 0.1 - k * 0.08), Vector3(0.02, 0.1, 0.1), _mat(Color(0.8, 0.78, 0.65)))
+	var lamp_mat := _mat(Color(0.3, 0.05, 0.03))
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(0.6, 0.05, 0.02)
+	lamp_mat.emission_energy_multiplier = 0.3
+	_deco(box, Vector3(-0.21, 0.5, -0.12), Vector3(0.03, 0.08, 0.08), lamp_mat)
+	# cabos do aparelho até a cabeceira
+	for k in 3:
+		_deco(level, p + Vector3(0.45, 0.85 - k * 0.06, -0.62), Vector3(0.6, 0.025, 0.025), _mat_baseboard)
+	var spark := OmniLight3D.new()
+	spark.position = p + Vector3(0, 1.2, -0.4)
+	spark.omni_range = 4.0
+	spark.light_color = Color(0.6, 0.75, 1.0)
+	spark.light_energy = 0.0
+	level.add_child(spark)
+	var sign := Label3D.new()
+	sign.text = "CAMA ELÉTRICA"
+	sign.font_size = 36
+	sign.pixel_size = 0.004
+	sign.modulate = Color(0.9, 0.85, 0.5, 0.8)
+	sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sign.position = p + Vector3(0, 1.7, 0)
+	level.add_child(sign)
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("bed", true)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.3, 1.2, 1.7)
+	cs.shape = bs
+	area.add_child(cs)
+	area.position = p + Vector3(0, 0.6, 0)
+	level.add_child(area)
+	_bed = {"pos": p, "top": p + Vector3(0, 0.62, 0.1), "rat": 0, "charging": false, "spark": spark, "lamp": lamp_mat}
+
+
+func bed_info() -> Dictionary:
+	return _bed
+
+
+func carrier_of(peer: int) -> int:
+	for rat in _carry:
+		if _carry[rat] == peer:
+			return rat
+	return 0
+
+
+func _sender() -> Node3D:
+	var s := multiplayer.get_remote_sender_id()
+	return get_player(s if s != 0 else 1)
+
+
+## Um jogador vivo pega um rato no colo.
+@rpc("any_peer", "call_local", "reliable")
+func request_carry(rat_peer: int) -> void:
+	if not _is_host():
+		return
+	var me := _sender()
+	var rat := get_player(rat_peer)
+	if me == null or rat == null or me.is_rat or not rat.is_rat or rat.on_bed or _carry.has(rat_peer):
+		return
+	if carrier_of(me.name.to_int()) != 0 or me.global_position.distance_to(rat.global_position) > 2.5:
+		return
+	_set_carry.rpc(rat_peer, me.name.to_int())
+
+
+@rpc("authority", "call_local", "reliable")
+func _set_carry(rat_peer: int, carrier: int) -> void:
+	if carrier == 0:
+		_carry.erase(rat_peer)
+	else:
+		_carry[rat_peer] = carrier
+	var rat := get_player(rat_peer)
+	if rat:
+		rat.carried_by = carrier
+
+
+## Quem carrega um rato põe ele na cama (ou o próprio rato sobe nela).
+@rpc("any_peer", "call_local", "reliable")
+func request_bed() -> void:
+	if not _is_host() or _bed.is_empty():
+		return
+	var me := _sender()
+	if me == null or me.global_position.distance_to(_bed.pos) > 2.6:
+		return
+	var my_id := me.name.to_int()
+	if _bed.rat == 0:
+		var rat := carrier_of(my_id) if not me.is_rat else my_id
+		if rat != 0:
+			_set_carry.rpc(rat, 0)
+			_bed_set.rpc(rat)
+	elif not me.is_rat and not _bed.charging:
+		_bed_charge()
+
+
+@rpc("authority", "call_local", "reliable")
+func _bed_set(rat: int) -> void:
+	if _bed.is_empty():
+		return
+	_bed.rat = rat
+	for pl in players_root.get_children():
+		pl.on_bed = pl.name.to_int() == rat and rat != 0
+
+
+## Liga a cama: zumbido, faíscas e luz piscando por uns segundos. O barulho chama o monstro.
+func _bed_charge() -> void:
+	_bed_fx.rpc(true)
+	var t := 0.0
+	while t < BED_TIME:
+		make_noise(_bed.pos, 35.0)
+		await get_tree().create_timer(1.5).timeout
+		t += 1.5
+		if not is_inside_tree() or _bed.is_empty() or _bed.rat == 0:
+			_bed_fx.rpc(false)
+			return
+	var rat: int = _bed.rat
+	_bed_fx.rpc(false)
+	_bed_set.rpc(0)
+	var p := get_player(rat)
+	if p:
+		p.set_rat.rpc_id(rat, false, _bed.pos + Vector3(0, 0.1, 1.2))
+		_announce.rpc("%s voltou à vida!" % Net.players.get(rat, "Alguém"))
+
+
+@rpc("authority", "call_local", "reliable")
+func _bed_fx(on: bool) -> void:
+	if _bed.is_empty():
+		return
+	_bed.charging = on
+	var spark: OmniLight3D = _bed.spark
+	var lamp: StandardMaterial3D = _bed.lamp
+	lamp.emission_energy_multiplier = 3.0 if on else 0.3
+	if not on:
+		spark.light_energy = 0.0
+		return
+	var a := AudioStreamPlayer3D.new()
+	a.stream = SFX.get_sound("choque")
+	a.bus = "Mundo"
+	a.unit_size = 6.0
+	a.max_distance = 50.0
+	a.position = _bed.pos + Vector3(0, 1, 0)
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+	var tw := create_tween()
+	for k in int(BED_TIME / 0.15):
+		tw.tween_callback(func():
+			if not _bed.is_empty() and _bed.charging:
+				spark.light_energy = randf_range(0.0, 3.0) if randf() < 0.6 else 0.0)
+		tw.tween_interval(0.15)
+	tw.tween_callback(func(): spark.light_energy = 0.0)
+	var me := local_player()
+	if me and me.global_position.distance_to(_bed.pos) < 8.0:
+		me._shake = maxf(me._shake, 0.3)
+
+
+## Monstro mais bravo (outro item achado): grito pelo prédio e as luzes apagam por um instante.
+@rpc("authority", "call_local", "reliable")
+func _rage_fx() -> void:
+	if monster and monster.scream_player:
+		monster.scream_player.play()
+	_rage_until = Time.get_ticks_msec() + 700
+	var me := local_player()
+	if me:
+		me._shake = maxf(me._shake, 0.35)
+		me.show_message("Ele ficou mais bravo...", 2.0)
+
+
+## Caixa onde pode estar o fusível: armário elétrico de metal com porta, dobradiças, alça,
+## placa de "perigo" e conduíte subindo pela parede.
+func _make_fuse_box(c: Vector2i, p: Vector3) -> void:
+	var wall := Vector2i.ZERO
+	for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+		if tile(c + d) == "#":
+			wall = d
+			break
+	var body := _solid(p + Vector3(0, 0.4, 0), Vector3(0.8, 0.8, 0.8))
+	var metal := _mat(Color(0.34, 0.36, 0.33))
+	metal.metallic = 0.5
+	metal.roughness = 0.6
+	_deco(body, Vector3.ZERO, Vector3(0.8, 0.8, 0.8), metal)
+	var root := Node3D.new()
+	body.add_child(root)
+	if wall != Vector2i.ZERO:
+		root.rotation.y = atan2(-wall.x, -wall.y) # frente (+z) para longe da parede
+	_deco(root, Vector3(0, 0, 0.405), Vector3(0.7, 0.7, 0.02), _mat(Color(0.3, 0.32, 0.29))) # porta
+	_deco(root, Vector3(0.28, 0, 0.43), Vector3(0.04, 0.16, 0.04), _mat_baseboard) # alça
+	_deco(root, Vector3(0, 0.22, 0.42), Vector3(0.22, 0.16, 0.01), _mat(Color(0.75, 0.6, 0.08))) # placa amarela
+	if wall != Vector2i.ZERO:
+		_deco(root, Vector3(0, 1.1, -0.32), Vector3(0.06, 1.5, 0.06), _mat_baseboard) # conduíte até o teto
 
 
 func sync_state_to(peer: int) -> void:
@@ -1481,6 +1727,9 @@ func request_fuse(index: int) -> void:
 	var found: int = fuses_taken.count(true)
 	var item: String = FLOORS_DATA.FLOORS[floor_idx].item
 	_announce.rpc("%s achou um %s (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), item, found, fuse_count])
+	if found < fuse_count:
+		monster.enrage(float(found) / fuse_count) # como no Devour: a cada item ele fica mais bravo
+		_rage_fx.rpc()
 	if found == fuse_count:
 		monster.vanish()
 		_announce.rpc("A energia do andar voltou! As luzes acenderam e o monstro sumiu.")
@@ -1557,6 +1806,8 @@ func _update_lights() -> void:
 				e = 0.0 if e > 0.05 else base
 		else:
 			e = base
+		if Time.get_ticks_msec() < _rage_until and not _floor_lit:
+			e = 0.0
 		l.visible = _floor_lit or not dead
 		l.light_energy = e
 		var bm: StandardMaterial3D = l.get_meta("bulb")
@@ -1564,6 +1815,7 @@ func _update_lights() -> void:
 
 
 var _floor_lit := false
+var _rage_until := 0 # luzes apagadas pelo grito do monstro até este instante (ms)
 
 ## Energia do andar ligada: todas as lâmpadas acendem e o prédio fica mais claro.
 func _set_floor_lit(on: bool) -> void:
@@ -1824,7 +2076,7 @@ func _make_gap(c: Vector2i, p: Vector3, kind: String) -> void:
 			_deco(level, p + perp * s * (slit / 2.0 + hw / 2.0) + Vector3(0, 1.05, 0), thick + across * hw + Vector3(0, 2.1, 0), _mat_wall)
 		_deco(level, p + Vector3(0, (2.1 + WALL_H) / 2.0, 0), thick + across * CELL + Vector3(0, WALL_H - 2.1, 0), _mat_wall)
 		# tijolos aparecendo nas bordas quebradas
-		for k in 10:
+		for k in 4:
 			var s := -1.0 if k % 2 == 0 else 1.0
 			var bp: Vector3 = p + perp * s * (slit / 2.0 + r.randf_range(0.0, 0.08)) + Vector3(0, r.randf_range(0.2, 2.0), 0) + dir * r.randf_range(-0.6, 0.6)
 			_deco(level, bp, thick * 0.0 + Vector3(0.18, 0.08, 0.18), _mat_brick)
@@ -1835,12 +2087,12 @@ func _make_gap(c: Vector2i, p: Vector3, kind: String) -> void:
 		for s in [-1.0, 1.0]:
 			_deco(level, p + perp * s * (hole / 2.0 + hw / 2.0) + Vector3(0, hh / 2.0, 0), thick + across * hw + Vector3(0, hh, 0), _mat_wall)
 		_deco(level, p + Vector3(0, (hh + WALL_H) / 2.0, 0), thick + across * CELL + Vector3(0, WALL_H - hh, 0), _mat_wall)
-		for k in 10:
+		for k in 4:
 			var bp := p + perp * r.randf_range(-hole / 2.0, hole / 2.0) + Vector3(0, hh + r.randf_range(-0.04, 0.06), 0) + dir * r.randf_range(-0.6, 0.6)
 			_deco(level, bp, Vector3(0.2, 0.08, 0.18), _mat_brick)
 	# entulho no chão dos dois lados
 	for s in [-1.0, 1.0]:
-		for k in 5:
+		for k in 3:
 			var rp: Vector3 = p + dir * s * r.randf_range(0.8, 1.2) + perp * r.randf_range(-0.5, 0.5) + Vector3(0, 0.04, 0)
 			var chunk := _deco(level, rp, Vector3(r.randf_range(0.08, 0.22), r.randf_range(0.04, 0.1), r.randf_range(0.08, 0.2)), _mat_brick if k % 2 == 0 else _mat_wall)
 			chunk.rotation.y = r.randf() * TAU

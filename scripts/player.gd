@@ -46,6 +46,14 @@ const BOB_ROLL := 0.012 # inclinação lateral em radianos
 @export var is_sprinting := false
 @export var is_hidden := false # dentro de um armário
 @export var uv_on := false # luz especial (roxa) ligada: atordoa o monstro
+@export var is_rat := false # o monstro pegou: virou um rato até alguém levar à cama elétrica
+var carried_by := 0 # rato no colo de quem (id), 0 = solto
+var on_bed := false # rato deitado na cama elétrica
+var rat_node: Node3D
+var _rat_light: OmniLight3D
+var _aim_rat := 0
+var _aim_bed := false
+const RAT_SPEED := 4.2
 var uv_charge := 1.0 # carga da luz roxa (0 a 1)
 var dying := false # sendo pego pelo monstro (animação de morte)
 var _uv_reported := false
@@ -119,6 +127,7 @@ func _init() -> void:
 	person = preload("res://scripts/person_rig.gd").new()
 	add_child(person)
 	person.setup(PERSON_COLORS[absi(name.to_int()) % PERSON_COLORS.size()])
+	_build_rat()
 
 	head = Node3D.new()
 	head.name = "Head"
@@ -164,7 +173,7 @@ func _init() -> void:
 
 	# Sincronização: o dono do boneco envia, os outros recebem.
 	var cfg := SceneReplicationConfig.new()
-	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting", ".:is_hidden", ".:uv_on"]:
+	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting", ".:is_hidden", ".:uv_on", ".:is_rat"]:
 		var path := NodePath(prop)
 		cfg.add_property(path)
 		cfg.property_set_spawn(path, true)
@@ -269,7 +278,17 @@ func _interact() -> void:
 		velocity = Vector3.ZERO
 		_closet = -1
 		return
-	if _aim_gap >= 0:
+	if is_rat:
+		if _aim_gap >= 0:
+			_traverse_gap(w, _aim_gap)
+		elif _aim_bed:
+			w.request_bed.rpc_id(1)
+		return
+	if _aim_bed:
+		w.request_bed.rpc_id(1)
+	elif _aim_rat != 0:
+		w.request_carry.rpc_id(1, _aim_rat)
+	elif _aim_gap >= 0:
 		_traverse_gap(w, _aim_gap)
 	elif _aim_door >= 0:
 		w.request_door.rpc_id(1, _aim_door)
@@ -320,6 +339,9 @@ func _local_movement(delta: float) -> void:
 	_noise_cd -= delta
 	if dying or _traversing:
 		velocity = Vector3.ZERO
+		return
+	if is_rat:
+		_rat_movement(delta)
 		return
 	if preload("res://scripts/cutscene.gd").active:
 		velocity = Vector3.ZERO # durante uma cena o jogador fica parado
@@ -460,6 +482,8 @@ func _update_look(delta: float) -> void:
 
 
 func _look_kind() -> int:
+	if is_rat:
+		return 0 # o monstro não liga para ratos
 	if is_hidden:
 		return 0
 	var w := _world()
@@ -494,6 +518,8 @@ func _update_aim() -> void:
 	_aim_button = false
 	_aim_door = -1
 	_aim_gap = -1
+	_aim_rat = 0
+	_aim_bed = false
 	var key := Settings.bind_text("interact")
 	if is_hidden:
 		if hud:
@@ -511,6 +537,10 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("bed"):
+		_aim_bed = true
+	elif not hit.is_empty() and hit.collider != self and hit.collider.get("is_rat") == true and not is_rat:
+		_aim_rat = hit.collider.name.to_int()
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("gap_index"):
 		_aim_gap = hit.collider.get_meta("gap_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("door_index"):
@@ -524,7 +554,11 @@ func _update_aim() -> void:
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_gap >= 0:
+		if _aim_bed:
+			hud.set_prompt(_bed_prompt(key))
+		elif _aim_rat != 0:
+			hud.set_prompt("%s  pegar o rato (%s)" % [key, Net.players.get(_aim_rat, "amigo")])
+		elif _aim_gap >= 0:
 			var wg := _world()
 			var squeeze: bool = wg != null and wg.gaps[_aim_gap].kind == "Z"
 			hud.set_prompt("%s  %s" % [key, "passar pela fresta (de lado)" if squeeze else "passar pelo buraco (agachado)"])
@@ -645,20 +679,26 @@ func _ceiling_above() -> bool:
 func _apply_visual_state(delta: float) -> void:
 	# Roda em todos os computadores, para todo mundo ver lanterna e agachamento iguais.
 	head.rotation.x = head_pitch
-	flashlight.visible = (flashlight_on or uv_on) and not is_hidden
+	flashlight.visible = (flashlight_on or uv_on) and not is_hidden and not is_rat
 	# Luz roxa: cor e força diferentes, para todo mundo ver quem está usando.
 	flashlight.light_color = UV_COLOR if uv_on else Color(1.0, 0.93, 0.78)
 	flashlight.light_energy = 6.0 if uv_on else 4.0
-	body_shape.disabled = is_hidden or _traversing
+	body_shape.disabled = is_hidden or _traversing or carried_by != 0 or on_bed
 	if not is_multiplayer_authority():
-		person.visible = not is_hidden
+		person.visible = not is_hidden and not is_rat
+		rat_node.visible = is_rat
 		name_tag.visible = not is_hidden
 	var h: float = lerp(STAND_HEIGHT, CROUCH_HEIGHT, crouch_amount)
+	if is_rat:
+		h = 0.32
 	capsule.height = h
 	body_shape.position.y = h / 2.0
 	(body_mesh.mesh as CapsuleMesh).height = h
 	body_mesh.position.y = h / 2.0
-	head.position.y = lerp(STAND_EYES, CROUCH_EYES, crouch_amount)
+	head.position.y = 0.2 if is_rat else lerp(STAND_EYES, CROUCH_EYES, crouch_amount)
+	capsule.radius = 0.15 if is_rat else 0.35
+	if is_rat and is_multiplayer_authority():
+		person.visible = false
 	name_tag.position.y = h + 0.3
 
 	# Passos: todo mundo ouve os passos de todo mundo (agachado faz menos barulho).
@@ -841,7 +881,8 @@ func _end_death() -> void:
 		camera.current = true
 		person.visible = false
 	else:
-		person.visible = not is_hidden
+		person.visible = not is_hidden and not is_rat
+		rat_node.visible = is_rat
 		name_tag.visible = not is_hidden
 
 
@@ -918,3 +959,135 @@ func _throw_bottle() -> void:
 	if not floor_hit.is_empty():
 		to = floor_hit.position + Vector3(0, 0.05, 0)
 	w.throw_bottle.rpc(from, to)
+
+
+# --- Rato (como no Devour: quem é pego vira rato e pode ser trazido de volta) ---
+
+## Ratinho cinza feito por código: corpo, cabeça, orelhas rosadas, olhos e rabo comprido.
+func _build_rat() -> void:
+	rat_node = Node3D.new()
+	rat_node.name = "Rato"
+	rat_node.visible = false
+	add_child(rat_node)
+	var fur := StandardMaterial3D.new()
+	fur.albedo_color = Color(0.28, 0.26, 0.25)
+	fur.roughness = 1.0
+	var pink := StandardMaterial3D.new()
+	pink.albedo_color = Color(0.7, 0.45, 0.45)
+	var eye := StandardMaterial3D.new()
+	eye.albedo_color = Color(0.02, 0.02, 0.02)
+	eye.roughness = 0.1
+	var parts := [
+		[_sphere(0.11), Vector3(0, 0.1, 0.02), Vector3(1.0, 0.85, 1.5), fur], # corpo
+		[_sphere(0.07), Vector3(0, 0.13, -0.17), Vector3(1.0, 0.9, 1.3), fur], # cabeça
+		[_sphere(0.025), Vector3(-0.045, 0.2, -0.15), Vector3(1.0, 1.0, 0.4), pink], # orelhas
+		[_sphere(0.025), Vector3(0.045, 0.2, -0.15), Vector3(1.0, 1.0, 0.4), pink],
+		[_sphere(0.012), Vector3(-0.03, 0.15, -0.24), Vector3.ONE, eye], # olhos
+		[_sphere(0.012), Vector3(0.03, 0.15, -0.24), Vector3.ONE, eye],
+		[_sphere(0.015), Vector3(0, 0.12, -0.27), Vector3.ONE, pink], # focinho
+	]
+	for pt in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pt[0]
+		mi.position = pt[1]
+		mi.scale = pt[2]
+		mi.material_override = pt[3]
+		rat_node.add_child(mi)
+	var tail := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.004
+	cm.bottom_radius = 0.012
+	cm.height = 0.3
+	cm.radial_segments = 5
+	tail.mesh = cm
+	tail.material_override = pink
+	tail.position = Vector3(0, 0.07, 0.3)
+	tail.rotation.x = PI / 2.0 - 0.25
+	rat_node.add_child(tail)
+	# luz fraquinha para o rato enxergar o chão (só no computador dele)
+	_rat_light = OmniLight3D.new()
+	_rat_light.position = Vector3(0, 0.6, -0.3)
+	_rat_light.omni_range = 3.0
+	_rat_light.light_energy = 0.0
+	_rat_light.light_color = Color(0.7, 0.75, 0.9)
+	add_child(_rat_light)
+
+
+func _sphere(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 10
+	s.rings = 6
+	return s
+
+
+## Rato: anda rápido e baixinho, não corre nem agacha. No colo de alguém ou na cama, fica parado.
+func _rat_movement(delta: float) -> void:
+	_rat_light.light_energy = 0.35
+	var w := _world()
+	if carried_by != 0 and w:
+		var c: Node3D = w.get_player(carried_by)
+		if c:
+			global_position = c.global_position + (-c.global_basis.z) * 0.35 + Vector3(0, 1.0, 0)
+			velocity = Vector3.ZERO
+			_update_aim()
+			return
+	if on_bed and w and not w.bed_info().is_empty():
+		global_position = w.bed_info().top
+		velocity = Vector3.ZERO
+		_update_aim()
+		return
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
+	velocity.x = move_toward(velocity.x, dir.x * RAT_SPEED, ACCEL * delta * RAT_SPEED)
+	velocity.z = move_toward(velocity.z, dir.z * RAT_SPEED, ACCEL * delta * RAT_SPEED)
+	move_and_slide()
+	camera.position = camera.position.lerp(Vector3.ZERO, delta * 8.0)
+	_update_aim()
+	if hud:
+		hud.set_stamina(1.0, false)
+
+
+## O anfitrião manda: vira rato (on = true) ou volta a ser gente (on = false) no lugar `pos`.
+@rpc("any_peer", "call_local", "reliable")
+func set_rat(on: bool, pos: Vector3) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != 1 and sender != 0:
+		return
+	if not is_multiplayer_authority():
+		return
+	is_rat = on
+	carried_by = 0
+	on_bed = false
+	uv_on = false
+	velocity = Vector3.ZERO
+	_rat_light.light_energy = 0.0
+	if on:
+		is_hidden = false
+		_closet = -1
+		show_message("Você virou um rato! Vá até a CAMA ELÉTRICA (ou peça para alguém te levar) e um amigo liga a cama.", 6.0)
+	else:
+		global_position = pos
+		stamina = STAMINA_MAX
+		exhausted = false
+		_shake = 0.8
+		show_message("Você voltou! O choque fez barulho: o monstro está vindo.", 4.0)
+
+
+func _bed_prompt(key: String) -> String:
+	var w := _world()
+	if w == null:
+		return ""
+	var bed: Dictionary = w.bed_info()
+	if bed.is_empty():
+		return ""
+	if is_rat:
+		return "%s  subir na cama elétrica" % key if bed.rat == 0 else ""
+	if bed.rat == 0:
+		return "%s  colocar o rato na cama" % key if w.carrier_of(name.to_int()) != 0 else "Cama elétrica: traga um rato até aqui"
+	if bed.charging:
+		return "Ligando... aguente firme"
+	return "%s  ligar a cama elétrica" % key

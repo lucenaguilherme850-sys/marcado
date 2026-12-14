@@ -50,6 +50,7 @@ var _stun_ready_at := 0.0
 var _last_seen := Vector3.ZERO # onde ele viu o marcado pela última vez
 var _kill_peer := 0
 var vanished := false
+var rage := 0.0 # 0 a 1: sobe a cada item achado no andar (como no Devour)
 var _lost_for := 0.0 # quanto tempo faz que não vê o marcado
 var _was_seeing := true
 var _closet_hunt := false # viu o marcado entrar no armário: vai lá abrir
@@ -151,6 +152,7 @@ func start_round(start_pos: Vector3) -> void:
 	position = start_pos
 	marked_peer = 0
 	vanished = false
+	rage = 0.0
 	_kill_peer = 0
 	_lookers.clear()
 	_pass_block.clear()
@@ -252,7 +254,7 @@ func _physics_process(delta: float) -> void:
 		State.KILL:
 			_tick_kill(delta)
 		State.RECOVER:
-			_follow_path(delta, WANDER_SPEED * _floor_factor(0.05))
+			_follow_path(delta, WANDER_SPEED * _floor_factor(0.05) * (1.0 + 0.3 * rage))
 			_timer -= delta
 			if _timer <= 0.0:
 				_enter_wander()
@@ -265,7 +267,7 @@ func _tick_wander(delta: float) -> void:
 			_go_cling()
 		else:
 			_path = world.path_between(position, world.random_nav_point())
-	_follow_path(delta, WANDER_SPEED * _floor_factor(0.05))
+	_follow_path(delta, WANDER_SPEED * _floor_factor(0.05) * (1.0 + 0.3 * rage))
 	if _cling_spot and _path.is_empty():
 		_start_cling()
 	_check_new_mark(true)
@@ -296,7 +298,7 @@ func _tick_chase(delta: float) -> void:
 			return
 
 	_chase_time += delta
-	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06)
+	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06) * (1.0 + 0.2 * rage)
 	var hidden: bool = target.get("is_hidden") == true
 	# Distância no chão: se o jogador for empurrado para cima do monstro (corpos se sobrepondo), ainda é pego.
 	var dist := Vector2(position.x - target.global_position.x, position.z - target.global_position.z).length()
@@ -625,3 +627,8 @@ func _tick_investigate(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
 		_enter_wander()
+
+
+## Mais um item achado: ele fica mais rápido e mais atento (como o demônio do Devour).
+func enrage(amount: float) -> void:
+	rage = clampf(amount, 0.0, 1.0)
