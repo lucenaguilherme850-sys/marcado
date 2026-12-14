@@ -848,7 +848,7 @@ func _death_camera(monster_pos: Vector3, secs: float) -> void:
 		heart_audio.stop()
 	_death_cam = Camera3D.new()
 	_death_cam.fov = 60.0
-	get_parent().add_child(_death_cam)
+	get_parent().get_parent().add_child(_death_cam) # fora de "Players": lá só entram jogadores
 	var body := global_position
 	var mid := (body + Vector3(monster_pos.x, 0, monster_pos.z)) / 2.0
 	var side := (Vector3(monster_pos.x, 0, monster_pos.z) - Vector3(body.x, 0, body.z)).normalized().cross(Vector3.UP)
