@@ -1,59 +1,70 @@
-# Abertura: 4 personagens e 4 cutscenes (PROPOSTA, aguarda decisão do Codex)
+# Abertura: 4 personagens e 4 cutscenes narradas (PROPOSTA, aguarda decisão do Codex)
 
-Tudo aqui é **proposta do Claude**, exceto onde marcado **[DO BLOCO]**. Nada foi decidido ainda.
+Legenda: **[DECIDIDO]** pelo Codex, **[PROPOSTA]** do Claude.
 
-## 1. Fio comum (proposta)
-- **Quem contrata:** Dona Celina, a síndica (já existe no `lore.gd`). Ela escolhe "gente que ninguém procura": cada um dos 4 está sozinho, endividado ou de luto. Isso liga a empatia dos personagens ao vilão e à frase "gente que ninguém procura" da página do diário.
-- **O trabalho:** "religar a energia e consertar o elevador de carga do Edifício Santa Luzia" (igual ao jogo atual).
-- **Por que paga tanto e adiantado:** o adiantamento chega na hora certa para cada um e é a chance de recuperar o que perderam. Quem chega nunca pergunta por que paga tanto, porque precisa. O adiantado também é o que prende: já gastaram.
-- **Como cada um recebe a oferta:** cartão/ordem de serviço com a mesma frase: "Pagamento em dinheiro, na hora. Tratar com Dona Celina." Cada um chega por um caminho diferente (indicação, anúncio, mensagem), sempre no pior momento.
-- **Vilão:** o Inquilino provoca depois com a vida de cada um (ver `03-vilao.md`). As cenas plantam os detalhes que ele vai usar (o cachorro, a festa, etc.).
+## Decisões já tomadas [DECIDIDO]
+- Dois personagens do bloco (viúvo e ex-rico) e os dois novos (pedreiro-marreteiro e ex-vigilante) servem. O 3º do bloco segue em aberto.
+- Dona Celina **não** é a contratante: precisa de outra lore (abaixo).
+- Cada jogador escolhe o seu personagem. Máximo de 4 jogadores.
+- A cutscene é um vídeo em que o personagem narra a própria história em primeira pessoa, em português. Todos com a mesma duração. O jogador entra no jogo quando a sua cena acaba.
+- Ferramentas de vídeo e voz precisam ser gratuitas.
 
-## 2. Os 4 personagens (nomes de trabalho, propostas)
-| # | Personagem | Origem | Perda | Papel no co-op (andares atuais) |
-|---|---|---|---|---|
-| 1 | **Eletricista viúvo** [DO BLOCO] | Concurso, boa vida, 2 filhos, 1 cachorro | Esposa morre, bebe, filhos vão para a avó, cachorro morre | Quadros de força: disjuntores (2º), painéis de relés (6º) |
-| 2 | **Ex-rico, ajudante de bicos** [DO BLOCO] | Festas e bebida; golpe e perde tudo | Dinheiro, amigos, nome | Casa de bombas (4º): manômetro, bomba e purga |
-| 3 | **Pedreiro-marreteiro** (NOVO, proposta) | Tinha pequena empreiteira com o irmão | Obra desaba, o irmão morre, ele leva a culpa e as dívidas | Escada lacrada (5º): pé de cabra e marretas |
-| 4 | **Ex-vigilante noturno** (NOVO, proposta) | Vigia de prédio, trabalho estável por 20 anos | Demitido após um erro que ninguém explica; a mãe doente precisa de remédio | Vigia o corredor (4º), guia o grupo, ouve o monstro |
+## 1. Quem contrata (3 alternativas [PROPOSTA])
+Em todas: as 4 pessoas são "gente que ninguém procura", recebem dinheiro adiantado e um endereço, e chegam ao Edifício Santa Luzia às 23h40.
 
-Ligação com o 3º do bloco ("em branco"): o personagem 3 do bloco pode ser um destes ou outro. **Decisão do Codex.**
+- **A. O proprietário (Sr. Prado).** O dono vai vender o prédio e precisa da energia ligada para a vistoria em 3 dias. Paga muito porque equipes anteriores fugiram, e adiantado para ninguém desistir. Vilão: o Inquilino é o morador que se recusa a sair e não quer a venda; usa os jogadores para "reabrir" o prédio. Ponto fraco: contratante humano comum e pouco misterioso.
+- **B. A voz que já sabia de tudo (recomendada).** Cada um recebe um envelope com dinheiro e um endereço, sem nome e sem assinatura. Uma voz ao telefone sabe detalhes da vida de cada um. O contratante é o próprio vilão: ele atrai quem já está "morto por dentro" porque precisa de novos moradores. Isso explica o pagamento alto e adiantado (isca) e prepara a provocação sobre as vidas deles. Ponto forte: liga contratante, vilão, empatia e prédio num fio só, e resolve o motivo concreto do vilão.
+- **C. A prefeitura/terceirizada.** Uma empresa de reparos contratada para um laudo de interdição paga adicional de risco. Vilão ligado ao passado do prédio. Ponto fraco: impessoal, enfraquece a empatia.
 
-## 3. Roteiros de cutscene (proposta; 30 a 45 s cada, 3 a 5 planos)
-Estilo comum: câmera na altura dos olhos ou levemente trêmula, cores dessaturadas, ruído de filme, plano fechado em objetos, nunca rosto inteiro do vilão. Ritmo lento, silêncio e um pico de som perto do fim. Pareidolia: um rosto sugerido numa mancha, sombra ou parede, só por 1 a 2 s, sem confirmar. Narração em voz baixa em primeira pessoa (opcional).
+Recomendação: **B**. Os textos narrados abaixo terminam de forma que serve a A, B ou C ("chegou um envelope com dinheiro adiantado e um endereço").
+Obs.: a síndica Celina e os bilhetes dela em `scripts/lore.gd` teriam que ser reescritos depois da escolha (não nesta tarefa).
 
-**Viúvo (eletricista)**
-1. Cozinha clara de manhã, 4 pratos na mesa, o cachorro come ao pé da mesa. (calor)
-2. Cozinha na penumbra, uma cadeira vazia e a ração intacta no chão.
-3. Garrafa, conta de luz vencida e a coleira pendurada na porta.
-4. A ordem de serviço sob a porta. A mancha na parede parece, por um instante, um rosto.
-- Áudio: música de rádio distante que some; um latido que não existe. Pico: o telefone toca.
-- Prompt-base: "cinematic, handheld, muted warm-to-cold color grade, 35mm film grain, empty kitchen, dog leash on door, shallow depth of field, melancholic, no faces visible, slow pacing".
+## 2. Os 4 personagens [PROPOSTA nos novos]
+| # | Personagem | Perda | Papel no co-op (andares atuais) |
+|---|---|---|---|
+| 1 | Eletricista viúvo (bloco) | Esposa, filhos (vão para a avó), cachorro | Quadros de força: disjuntores (2º), relés (6º) |
+| 2 | Ex-rico, ajudante de bicos (bloco) | Dinheiro, amigos, nome | Casa de bombas (4º) |
+| 3 | Pedreiro-marreteiro | Irmão e sócio, morto na queda da laje; ficou com a culpa e as dívidas | Escada lacrada (5º): pé de cabra e marretas |
+| 4 | Ex-vigilante noturno | Emprego após um "alarme falso"; mãe doente sem remédio | Vigia do corredor, ouve o monstro |
 
-**Ex-rico**
-1. Festa em cobertura, flashes, brinde, luzes quentes.
-2. Mesmo local vazio de manhã, copos, ninguém atende o celular.
-3. Ele de macacão sujo num banheiro alheio, mãos no cano.
-4. Um envelope de dinheiro vivo; ele sorri sem querer. O reflexo na torneira demora a acompanhar.
-- Áudio: música alta que vira ruído abafado. Pico: copo quebrando.
-- Prompt-base: "luxury party blown out neon to cold grey dawn, empty glasses, plumber's hands, 35mm, shallow focus, regret, reflection slightly delayed".
+Nomes de trabalho nas falas (Marta, Thor) são só exemplos; trocar à vontade.
 
-**Pedreiro-marreteiro**
-1. Obra ao sol, tijolos, risadas, dois capacetes.
-2. Poeira no ar, silêncio, um capacete no chão.
-3. Mão calejada sobre um cartaz de dívida na porta.
-4. Parede nova e lisa; por um segundo parece ter relevo de um rosto.
-- Áudio: marreta ritmada que para de repente. Pico: desabamento abafado.
-- Prompt-base: "construction site, dust, hard daylight turning grey, close on hands and bricks, no faces, subtle face-like stain on new wall, 35mm, tense".
+## 3. Roteiros: 5 planos de 8 s = 40 s cada [PROPOSTA]
+Estilo comum: câmera na altura dos olhos, levemente trêmula; cores dessaturadas; grão de filme; rostos nunca inteiros; silêncio e som ambiente, com 1 pico de áudio perto do fim; **pareidolia**: um rosto sugerido numa mancha ou sombra por 1 a 2 s, sem confirmar. Voz grave e cansada, devagar, com pausas. Texto de ~80 palavras com pausas cabe em 40 s.
 
-**Ex-vigilante**
-1. Guarita à noite, monitores, café, rotina tranquila.
-2. Um monitor mostra um corredor; num instante há uma silhueta, depois não.
-3. Ele em casa, a mãe tosse, caixa de remédio vazia.
-4. O cartão da síndica: "Pagamento adiantado".
-- Áudio: estática de monitor. Pico: passos no corredor sem ninguém.
-- Prompt-base: "night security booth, CCTV monitors, grainy, pareidolia silhouette on corridor camera for one frame, dim home interior, 35mm noise".
+### 1) Eletricista viúvo
+Narração: "Eu passei no concurso de eletricista no mesmo ano em que a Marta e eu compramos a casa. Dois filhos, o Thor deitado no pé da mesa, domingo de churrasco. Aí a Marta adoeceu. Seis meses depois, a casa ficou grande demais. Eu comecei a beber, as crianças foram morar com a avó, e o Thor parou de comer. Eu não vi quando ele se foi. Hoje eu só tenho dívida. Chegou um envelope com dinheiro adiantado e um endereço. Eu nunca perguntei por quê."
+Planos: (1) cozinha clara, mesa posta; (2) cachorro no pé da mesa, cadeira vazia; (3) ração intacta e garrafa; (4) coleira na porta, conta vencida; (5) envelope sob a porta, mancha na parede parece um rosto.
+Áudio: rádio distante que some. Pico: telefone toca.
+Prompt-base: "cinematic handheld, muted warm-to-cold grade, 35mm film grain, empty kitchen, dog leash hanging on door, envelope under door, no faces visible, melancholic, slow pacing".
 
-## 4. Ponto final comum (proposta)
-Todas as cenas terminam em corte seco para o mesmo plano: a fachada do Edifício Santa Luzia à noite, 23h40, o portão do saguão abrindo e as 4 silhuetas entrando. Depois o jogo segue como a abertura atual (`INTRO_LINES` em `lore.gd`, "A porta do saguão fecha atrás de vocês").
-Encaixe técnico: `cutscene.gd`, uma cena por jogador, vista só por ele; todos esperam o fim da mais longa (sugestão: duração igual, ~40 s). Opção "Pular cenas" continua valendo.
+### 2) Ex-rico
+Narração: "Eu nunca contei o preço de nada. Festa toda sexta, champanhe, gente que me chamava de amigo. Numa noite assinei um papel que não li. Na manhã seguinte não tinha mais casa, nem carro, nem telefone tocando. Os amigos sumiram primeiro. Hoje eu carrego cano, abro vala, conserto a fiação dos outros. Aí chegou um envelope com dinheiro vivo, adiantado, e um endereço. Eu sabia que era estranho. Aceitei mesmo assim."
+Planos: (1) festa em cobertura, flashes; (2) a mesma sala vazia de manhã, copos; (3) celular tocando sem ninguém; (4) mãos sujas num cano; (5) envelope de dinheiro, reflexo na torneira atrasado.
+Áudio: música alta virando ruído abafado. Pico: copo quebrando.
+Prompt-base: "luxury party neon turning to cold grey dawn, empty glasses, plumber's dirty hands, 35mm grain, reflection slightly delayed, no clear faces".
+
+### 3) Pedreiro-marreteiro
+Narração: "Meu irmão e eu levantamos a primeira obra da nossa empreiteira com as próprias mãos. Dois capacetes e um sonho. No dia da laje, eu estava do outro lado do prédio. Ouvi o barulho antes de entender. Ele não saiu. A culpa ficou comigo, e as dívidas também. Fiquei um ano sem pegar num tijolo. Hoje eu bato em parede para quem pagar. Chegou um envelope com dinheiro adiantado e um endereço. Não fiz perguntas."
+Planos: (1) obra ao sol, dois capacetes; (2) poeira e silêncio; (3) capacete no chão; (4) aviso de cobrança na porta; (5) parede lisa nova, relevo que lembra um rosto.
+Áudio: marreta ritmada que para de repente. Pico: desabamento abafado.
+Prompt-base: "construction site hard daylight to grey dust, close on hands and bricks, two helmets, no faces, subtle face-like relief on new wall, 35mm".
+
+### 4) Ex-vigilante
+Narração: "Vinte anos de guarita. Eu conhecia o barulho de cada prédio à noite. Num turno vi uma sombra no monitor do corredor, dei o alarme, e me demitiram por alarme falso. Ninguém quis me ouvir. Minha mãe tosse a noite inteira e o remédio acabou ontem. Eu aprendi que quem vigia os outros ninguém vigia de volta. Aí chegou um envelope com dinheiro adiantado e um endereço. Pela primeira vez, alguém me procurou."
+Planos: (1) guarita, monitores, café; (2) silhueta no corredor por 1 quadro; (3) carta de demissão; (4) mãe tossindo, caixa de remédio vazia; (5) envelope sobre a mesa.
+Áudio: estática de monitor. Pico: passos sem ninguém.
+Prompt-base: "night security booth CCTV grain, one-frame silhouette in corridor camera, dim home, 35mm noise, no clear faces".
+
+## 4. Final comum e encaixe [PROPOSTA]
+Todas terminam no mesmo corte: fachada do Edifício Santa Luzia, 23h40, o portão abre. Depois o jogo segue com a abertura atual (`INTRO_LINES`). Cada jogador vê só a sua; como todas duram 40 s, ninguém espera. Encaixe técnico em `cutscene.gd` (futuro; não implementado).
+
+## 5. Ferramentas gratuitas (dados de maio/2026 de um comparativo de terceiros; conferir antes de usar)
+Vídeo: geradores gratuitos fazem clipes de 4 a 10 s, então cada cena = 5 clipes de ~8 s montados. 4 cenas = 20 clipes.
+- **Veo 3 (Google)**: 3 vídeos/24 h, até 8 s, 1080p, sem marca; melhor qualidade, mas só 3 por dia (20 clipes = ~7 dias). Boa para os planos principais.
+- **Hailuo 02 (MiniMax)**: muitos clipes com marca d'água e 5 limpos/dia, 6 s, 720p; fila lenta. Bom para testes e variações.
+- **Kling**: 6/dia, 5 s, marca d'água; melhor consistência de personagem.
+- **Pika, Luma, Sora, Runway**: poucos créditos (cerca de 5 a 30 clipes/mês ou só no cadastro), marca d'água.
+Voz em português do Brasil: **Speechma** (sem cadastro, 2.000 caracteres por vez, uso comercial dito permitido, sem marca citada); cada narração de ~450 caracteres cabe. Alternativas semelhantes: TTSMP3, Speechgen.
+Montagem: **DaVinci Resolve** ou **CapCut** (grátis) para juntar clipes, voz e som.
+**Combinação recomendada:** Veo 3 (planos principais, 3 por dia) + Hailuo (variações e testes) + Speechma (voz) + DaVinci Resolve. Resultado: 4 cenas de 40 s em cerca de 1 semana, sem pagar. Limites mudam: confirmar nas páginas oficiais, em especial uso comercial e marca d'água.

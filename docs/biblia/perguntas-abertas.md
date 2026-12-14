@@ -9,8 +9,9 @@
 8. Quantos picos de áudio/impacto por andar e com que intervalo?
 
 ## Abertura com 4 personagens (ver `secundario-abertura-4-personagens.md`)
-9. Os 2 novos (pedreiro-marreteiro e ex-vigilante) servem, ou prefere outras histórias? Qual é o 3º do bloco?
-10. Dona Celina como contratante, com "gente que ninguém procura", combina com o que você imagina?
-11. Cada jogador escolhe o personagem ou é sorteado? Com 5 ou 6 jogadores, repete ou há personagens extras?
-12. As cenas têm narração falada (voz de IA) ou só imagem, som e legenda? Qual plataforma de vídeo você vai usar?
-13. Cada jogador espera os outros terminarem a cena, ou entra assim que acabar?
+- Respondido: 2 novos servem; máximo 4 jogadores, cada um escolhe; vídeo narrado em 1ª pessoa; todas com 40 s; Celina descartada.
+9. Qual contratante: A (proprietário), B (a voz, recomendada) ou C (prefeitura)? Ou outra ideia?
+10. Quem é o 3º personagem do bloco, e os nomes dos 4?
+11. O Inquilino/Otávio continua como vilão ou o vilão muda junto com a nova lore?
+12. Voz: masculina ou feminina para cada personagem? Aceita voz de IA de áudio simples?
+13. Topa a combinação Veo 3 + Hailuo + Speechma + DaVinci (tudo grátis, ~1 semana)?
