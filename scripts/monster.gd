@@ -3,11 +3,14 @@ extends CharacterBody3D
 ## - Vaga pelo andar e às vezes gruda de lado numa parede, disfarçado de mancha.
 ## - Quem olhar para ele fica MARCADO: susto, grito e ele persegue só essa pessoa.
 ## - O marcado pode passar a marca fazendo um amigo olhar para o monstro de perto.
-## - Dois jogadores (não marcados) com lanterna apontada para ele o atordoam por 3 s.
-## - Se o marcado sumir da vista dele por alguns segundos, ele perde o rastro.
+## - A luz especial (roxa) da lanterna, apontada para ele, o atordoa: dá tempo de fugir.
+## - Ele só persegue enquanto vê o marcado: se perder de vista, vai até onde viu por último,
+##   procura um pouco e desiste.
+## - Quando pega alguém, segura a pessoa por uns 4 s (animação de morte) antes de soltar.
+## - Com a energia do andar ligada (missão completa), ele some.
 ## Só o anfitrião roda a inteligência; os outros recebem posição e estado pela rede.
 
-enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER }
+enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER, KILL }
 
 const WANDER_SPEED := 1.4
 # Andar = 3,0 e correr = 5,6. O monstro começa devagar e acelera aos poucos durante a perseguição.
@@ -15,11 +18,14 @@ const CHASE_SPEED_START := 3.4
 const CHASE_SPEED_MAX := 4.6
 const CHASE_ACCEL := 0.12 # m/s ganhos por segundo de perseguição
 const CATCH_DIST := 0.95
-const LOSE_AFTER := 3.5 # segundos sem ver o marcado
-const LOSE_AFTER_HIDDEN := 2.0 # se o marcado se escondeu num armário
+const LOSE_AFTER := 2.5 # segundos sem ver o marcado (depois de chegar onde o viu por último)
+const LOSE_AFTER_HIDDEN := 1.5 # se o marcado se escondeu num armário
 const LOSE_DIST := 22.0
 const ATTACK_PAUSE := 1.6 # grito e "descolar da parede" antes de correr: tempo para reagir
-const STUN_TIME := 3.0
+const STUN_TIME := 3.5
+const UV_NEEDED := 0.35 # segundos de luz roxa em cima dele para atordoar
+const STUN_COOLDOWN := 4.0 # depois de acordar, fica imune à luz roxa por um tempo
+const KILL_TIME := 4.2 # duração da animação de morte
 const RECOVER_TIME := 6.0
 const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
 const CLING_HEIGHT := 1.5
@@ -38,6 +44,14 @@ var _lookers: Dictionary = {} # peer -> tipo (1 = perto, 2 = longe com lanterna)
 var _pass_block: Dictionary = {} # peer -> tempo até poder receber de novo
 var _now := 0.0
 var _chase_time := 0.0
+var _uv: Dictionary = {} # peer -> true enquanto a luz roxa dele está em cima do monstro
+var _uv_meter := 0.0
+var _stun_ready_at := 0.0
+var _last_seen := Vector3.ZERO # onde ele viu o marcado pela última vez
+var _kill_peer := 0
+var vanished := false
+var _lost_for := 0.0 # quanto tempo faz que não vê o marcado
+var _was_seeing := true
 
 var visual: Node3D
 var rig: Node3D
@@ -133,15 +147,46 @@ func _init() -> void:
 func start_round(start_pos: Vector3) -> void:
 	position = start_pos
 	marked_peer = 0
+	vanished = false
+	_kill_peer = 0
 	_lookers.clear()
 	_pass_block.clear()
+	_uv.clear()
+	_uv_meter = 0.0
 	_enter_wander()
 
 
 func reset_idle(start_pos: Vector3) -> void:
 	position = start_pos
 	marked_peer = 0
+	_kill_peer = 0
 	state = State.IDLE
+
+
+## A energia do andar voltou: o monstro some até o próximo andar.
+func vanish() -> void:
+	_unmark("luz")
+	_leave_wall()
+	vanished = true
+	_kill_peer = 0
+	state = State.IDLE
+	position = Vector3(-200.0, 0.0, -200.0)
+	_vanish_fx.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _vanish_fx() -> void:
+	scream_player.pitch_scale = 0.6
+	scream_player.play()
+	get_tree().create_timer(2.0).timeout.connect(func(): scream_player.pitch_scale = 1.0)
+
+
+## Cada jogador avisa o anfitrião se a luz roxa dele está em cima do monstro.
+func report_uv(peer: int, on: bool) -> void:
+	if on:
+		_uv[peer] = true
+	else:
+		_uv.erase(peer)
 
 
 ## Cada jogador avisa o anfitrião se está olhando para o monstro.
@@ -167,6 +212,8 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
 	_now += delta
+	if _check_uv(delta):
+		return
 	match state:
 		State.IDLE:
 			pass
@@ -180,12 +227,24 @@ func _physics_process(delta: float) -> void:
 				state = State.CHASE
 				_no_sight = 0.0
 				_chase_time = 0.0
+				var t: Node3D = world.get_player(marked_peer)
+				_last_seen = t.global_position if t else position
+				_was_seeing = true
+				_lost_for = 0.0
 		State.CHASE:
 			_tick_chase(delta)
 		State.STUNNED:
 			_timer -= delta
 			if _timer <= 0.0:
-				state = State.CHASE if marked_peer != 0 else State.WANDER
+				_stun_ready_at = _now + STUN_COOLDOWN
+				if marked_peer != 0:
+					state = State.CHASE
+					_no_sight = 0.0
+					_path.clear()
+				else:
+					_enter_wander()
+		State.KILL:
+			_tick_kill(delta)
 		State.RECOVER:
 			_follow_path(delta, WANDER_SPEED * _floor_factor(0.05))
 			_timer -= delta
@@ -221,17 +280,6 @@ func _tick_chase(delta: float) -> void:
 		_enter_wander()
 		return
 
-	# Atordoar: dois ou mais não marcados apontando a lanterna.
-	var helpers := 0
-	for peer in _lookers:
-		if peer != marked_peer:
-			helpers += 1
-	if helpers >= 2:
-		state = State.STUNNED
-		_timer = STUN_TIME
-		_stunned_fx.rpc()
-		return
-
 	# Passar a marca: alguém olha para ele de perto.
 	for peer in _lookers:
 		if peer != marked_peer and _lookers[peer] == 1 and _pass_block.get(peer, 0.0) <= _now:
@@ -247,33 +295,94 @@ func _tick_chase(delta: float) -> void:
 	# Distância no chão: se o jogador for empurrado para cima do monstro (corpos se sobrepondo), ainda é pego.
 	var dist := Vector2(position.x - target.global_position.x, position.z - target.global_position.z).length()
 	if dist <= CATCH_DIST and not hidden:
-		var caught := marked_peer
-		_unmark("pego")
-		state = State.RECOVER
-		_timer = RECOVER_TIME
-		_path = world.path_between(position, world.random_nav_point())
-		world.on_player_caught(caught)
+		_start_kill(marked_peer)
 		return
 
 	var sees := not hidden and _has_line_of_sight(target)
 	if sees:
 		_no_sight = 0.0
+		_lost_for = 0.0
+		_last_seen = target.global_position
+		_was_seeing = true
 		_path.clear()
 		_move_towards(target.global_position, delta, speed)
 	else:
-		_no_sight += delta
-		_repath -= delta
-		if _repath <= 0.0 or _path.is_empty():
-			_repath = 0.5
-			_path = world.path_between(position, target.global_position)
-		_follow_path(delta, speed)
+		# Perdeu de vista: não sabe mais onde a pessoa está. Vai até onde a viu por último e procura ali.
+		_lost_for += delta
+		if _was_seeing:
+			_was_seeing = false
+			_path = world.path_between(position, _last_seen)
+		if _path.is_empty():
+			_no_sight += delta # chegou no último lugar e não vê ninguém: procurando
+			velocity = Vector3.ZERO
+			rotate_y(delta * 2.0) # olha em volta
+		else:
+			_follow_path(delta, speed * 0.9)
+			if hidden:
+				_no_sight += delta # sumiu dentro de um armário: desiste logo
 
-	if _no_sight >= (LOSE_AFTER_HIDDEN if hidden else LOSE_AFTER - 0.4 * _floor()) or dist > LOSE_DIST:
+	var give_up := LOSE_AFTER_HIDDEN if hidden else maxf(1.2, LOSE_AFTER - 0.3 * _floor())
+	if _no_sight >= give_up or _lost_for > 9.0 or dist > LOSE_DIST:
 		_unmark("despistou")
 		# Fica um tempo "procurando" sem marcar ninguém, para não pegar o mesmo jogador de novo na hora.
 		state = State.RECOVER
 		_timer = RECOVER_TIME
 		_path = world.path_between(position, world.random_nav_point())
+
+
+## Pegou alguém: segura a pessoa (animação de morte de uns 4 s) e só depois solta.
+func _start_kill(peer: int) -> void:
+	var target: Node3D = world.get_player(peer)
+	_unmark("pego")
+	_kill_peer = peer
+	state = State.KILL
+	_timer = KILL_TIME
+	_path.clear()
+	velocity = Vector3.ZERO
+	if target:
+		look_at(Vector3(target.global_position.x, position.y, target.global_position.z), Vector3.UP)
+	world.begin_kill(peer)
+
+
+func _tick_kill(delta: float) -> void:
+	_timer -= delta
+	var target: Node3D = world.get_player(_kill_peer)
+	if target and _timer > KILL_TIME - 0.6:
+		# avança e agarra
+		var to := Vector3(target.global_position.x, 0, target.global_position.z)
+		var dir := to - Vector3(position.x, 0, position.z)
+		if dir.length() > 0.7:
+			position += dir.normalized() * minf(dir.length() - 0.7, 4.0 * delta)
+	if _timer <= 0.0:
+		var caught := _kill_peer
+		_kill_peer = 0
+		state = State.RECOVER
+		_timer = RECOVER_TIME
+		_path = world.path_between(position, world.random_nav_point())
+		world.on_player_caught(caught)
+
+
+## Luz roxa: se alguém mantiver a luz especial em cima dele por um instante, ele fica atordoado.
+## Devolve true se acabou de atordoar (pula o resto do quadro).
+func _check_uv(delta: float) -> bool:
+	if not state in [State.WANDER, State.CLING, State.ATTACK, State.CHASE, State.RECOVER] or _now < _stun_ready_at:
+		_uv_meter = 0.0
+		return false
+	if _uv.is_empty():
+		_uv_meter = maxf(0.0, _uv_meter - delta)
+		return false
+	_uv_meter += delta
+	if _uv_meter < UV_NEEDED:
+		return false
+	_uv_meter = 0.0
+	if state == State.CLING:
+		_leave_wall()
+	state = State.STUNNED
+	_timer = STUN_TIME * _floor_factor(-0.08)
+	velocity = Vector3.ZERO
+	_path.clear()
+	_stunned_fx.rpc()
+	return true
 
 
 func _check_new_mark(only_near: bool) -> void:
@@ -434,10 +543,19 @@ func _update_visual_pose() -> void:
 	# Grudado: deitado de lado na parede, de braços abertos, mais alto. Andando: em pé.
 	if state == State.CLING:
 		# Em pé, de frente para o corredor, braços e pernas abertos contra a parede: aparece inteiro.
+		rig.rotation.x = 0.0
 		rig.rotation.z = 0.0
 		rig.position = Vector3(0, 1.28, -0.2)
 		cling_glow.light_energy = 1.2 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
+	elif state == State.KILL:
+		# Debruçado sobre a vítima, sacudindo: os trancos ficam mais fortes no meio da animação.
+		var s := 0.05 + 0.04 * sin(Time.get_ticks_msec() * 0.02)
+		rig.rotation.z = randf_range(-0.08, 0.08)
+		rig.rotation.x = -0.35
+		rig.position = Vector3(randf_range(-s, s), 1.1 + randf_range(-s, s), 0.15)
+		cling_glow.light_energy = 0.0
 	else:
+		rig.rotation.x = 0.0
 		rig.rotation.z = 0.0
 		rig.position = Vector3(0, 1.2, 0)
 		cling_glow.light_energy = 0.0

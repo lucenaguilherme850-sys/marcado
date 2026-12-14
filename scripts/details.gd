@@ -196,7 +196,7 @@ func _beams() -> void:
 			if not (_free_floor(a) and _free_floor(b)):
 				continue
 			for dy in [-1, 1]:
-				if w.tile(a + Vector2i(0, dy)) == "#" and w.tile(b + Vector2i(0, dy)) == "#":
+				if w.tile(a + Vector2i(0, dy)) == "#" and w.tile(b + Vector2i(0, dy)) == "#" and not w.is_window(a + Vector2i(0, dy)) and not w.is_window(b + Vector2i(0, dy)):
 					var center := Vector3(X, wall_h / 2.0, y * cell + cell / 2.0 + dy * cell / 2.0)
 					if not _near_avoid(center, 0.9):
 						_wall_box("wall", center, Vector3(0, 0, -dy), Vector3(0.5, wall_h, 0.12), 0.06)
@@ -293,32 +293,38 @@ func _risers() -> void:
 					_tube("pipe", p, p + Vector3(0, wall_h, 0), 0.055)
 
 
-## Janelas tapadas com tábuas nas paredes de fora do prédio, com luar passando pelas frestas.
+## Janelas de verdade nas paredes de fora: batente, peitoril e duas ou três tábuas pregadas,
+## com frestas largas para ver o bairro lá fora.
 func _windows() -> void:
+	var bottom: float = w.WIN_BOTTOM
+	var top: float = w.WIN_TOP
+	var hh := top - bottom
+	var mid_y := (bottom + top) / 2.0
 	for f in _faces():
 		var c: Vector2i = f[0]
 		var d: Vector2i = f[1]
-		var o: Vector2i = c + d
-		if not (o.x == 0 or o.y == 0 or o.x == w.width - 1 or o.y == w.height - 1):
-			continue
-		if not _free_floor(c) or w.tile(c) == "S" or posmod(c.x + c.y, 3) != 0:
-			continue
-		var center := _face_center(c, d, 1.55)
-		if _near_avoid(center, 1.3):
+		if not w.is_window(c + d):
 			continue
 		var n := -Vector3(d.x, 0, d.y)
-		_wall_box("glow", center, n, Vector3(0.9, 1.2, 0.01), 0.008)
-		_wall_box("frame", center + Vector3(0, 0.63, 0), n, Vector3(1.06, 0.08, 0.05), 0.03)
-		_wall_box("frame", center - Vector3(0, 0.63, 0), n, Vector3(1.16, 0.07, 0.14), 0.07) # peitoril
+		var center := _face_center(c, d, mid_y)
 		var along := Vector3.UP.cross(n).normalized()
+		# batente em volta do vão (por dentro)
+		_wall_box("frame", center + Vector3(0, hh / 2.0 + 0.04, 0), n, Vector3(cell + 0.1, 0.08, 0.05), 0.025)
+		_wall_box("frame", center - Vector3(0, hh / 2.0 + 0.03, 0), n, Vector3(cell + 0.16, 0.06, 0.18), 0.07) # peitoril
 		for s in [-1.0, 1.0]:
-			_wall_box("frame", center + along * s * 0.5, n, Vector3(0.08, 1.3, 0.05), 0.03)
-		var tilts := [0.07, -0.05, 0.11, -0.09]
-		for i in 4:
-			var t: float = tilts[(i + c.x + c.y) % 4]
-			if i == 3 and (c.x + c.y) % 2 == 0:
-				continue # uma tábua caiu
-			_wall_box("wood", center + Vector3(0, -0.42 + i * 0.28, 0), n, Vector3(1.15, 0.17, 0.03), 0.075, t)
+			_wall_box("frame", center + along * s * (cell / 2.0 + 0.03), n, Vector3(0.08, hh + 0.12, 0.05), 0.025)
+		# tábuas pregadas por fora do batente (variam de janela para janela)
+		var kind := (c.x * 7 + c.y * 3) % 4
+		var planks := [[-0.35, 0.06], [0.38, -0.04]]
+		if kind == 1:
+			planks = [[-0.42, 0.1], [0.05, -0.07], [0.45, 0.05]]
+		elif kind == 2:
+			planks = [[0.0, 0.62]] # uma tábua atravessada na diagonal
+		elif kind == 3:
+			planks = [[0.42, -0.08]] # quase toda aberta
+		for pl in planks:
+			var ln := cell + 0.2 if absf(pl[1]) < 0.3 else cell * 1.1
+			_wall_box("wood", center + Vector3(0, pl[0], 0), n, Vector3(ln, 0.18, 0.03), 0.085, pl[1])
 
 
 ## Quadros de luz e extintores nos corredores (poucos, sempre nos mesmos lugares).
@@ -333,7 +339,7 @@ func _panels() -> void:
 		var f: Array = faces[r.randi() % faces.size()]
 		var c: Vector2i = f[0]
 		var d: Vector2i = f[1]
-		if not _free_floor(c) or w.tile(c) in "SX":
+		if not _free_floor(c) or w.tile(c) in "SX" or w.is_window(c + d):
 			continue
 		var center := _face_center(c, d, 0.0)
 		if _near_avoid(center, 1.5):

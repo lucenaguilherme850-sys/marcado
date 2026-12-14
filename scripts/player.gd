@@ -20,6 +20,10 @@ const INTERACT_DIST := 2.5
 const LOOK_NEAR := 6.0 # olhar de até 6 m passa a marca
 const LOOK_FAR := 12.0 # com lanterna dá para ver o monstro até 12 m
 const LOOK_DARK := 4.0 # sem lanterna, só de muito perto
+const UV_COLOR := Color(0.55, 0.22, 1.0)
+const UV_DRAIN := 0.2 # a carga da luz roxa dura 5 s ligada
+const UV_RECHARGE := 0.08 # e volta em uns 12 s desligada
+const UV_MIN := 0.25 # carga mínima para ligar
 const LOOK_ANGLE := 0.975 # cerca de 13 graus do centro da tela
 
 const STAMINA_MAX := 100.0
@@ -41,6 +45,11 @@ const BOB_ROLL := 0.012 # inclinação lateral em radianos
 @export var crouch_amount := 0.0 # 0 em pé, 1 agachado
 @export var is_sprinting := false
 @export var is_hidden := false # dentro de um armário
+@export var uv_on := false # luz especial (roxa) ligada: atordoa o monstro
+var uv_charge := 1.0 # carga da luz roxa (0 a 1)
+var dying := false # sendo pego pelo monstro (animação de morte)
+var _uv_reported := false
+var _death_cam: Camera3D
 
 var stamina := STAMINA_MAX
 var exhausted := false
@@ -150,7 +159,7 @@ func _init() -> void:
 
 	# Sincronização: o dono do boneco envia, os outros recebem.
 	var cfg := SceneReplicationConfig.new()
-	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting", ".:is_hidden"]:
+	for prop in [".:position", ".:rotation", ".:head_pitch", ".:flashlight_on", ".:crouch_amount", ".:is_sprinting", ".:is_hidden", ".:uv_on"]:
 		var path := NodePath(prop)
 		cfg.add_property(path)
 		cfg.property_set_spawn(path, true)
@@ -212,6 +221,8 @@ func _input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("release_mouse"):
 		_open_settings()
+	elif event.is_action_pressed("uv_light") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
+		_toggle_uv()
 	elif event.is_action_pressed("flashlight"):
 		flashlight_on = not flashlight_on
 	elif event.is_action_pressed("crouch") and Settings.get_value("crouch_toggle"):
@@ -289,6 +300,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _local_movement(delta: float) -> void:
+	_update_uv(delta)
+	if dying:
+		velocity = Vector3.ZERO
+		return
 	if preload("res://scripts/cutscene.gd").active:
 		velocity = Vector3.ZERO # durante uma cena o jogador fica parado
 		return
@@ -414,6 +429,12 @@ func _update_look(delta: float) -> void:
 		return
 	_look_timer = 0.1
 	var kind := _look_kind()
+	var uv_hit := uv_on and kind != 0
+	if uv_hit != _uv_reported:
+		_uv_reported = uv_hit
+		var wu := _world()
+		if wu:
+			wu.report_uv.rpc_id(1, uv_hit)
 	if kind != _last_look_kind:
 		_last_look_kind = kind
 		var w := _world()
@@ -432,7 +453,7 @@ func _look_kind() -> int:
 	var from := camera.global_position
 	var to_m := target - from
 	var dist := to_m.length()
-	var max_dist := LOOK_FAR if flashlight_on else LOOK_DARK
+	var max_dist := LOOK_FAR if (flashlight_on or uv_on) else LOOK_DARK
 	if dist > max_dist:
 		return 0
 	if (-camera.global_basis.z).dot(to_m.normalized()) < LOOK_ANGLE:
@@ -594,7 +615,10 @@ func _ceiling_above() -> bool:
 func _apply_visual_state(delta: float) -> void:
 	# Roda em todos os computadores, para todo mundo ver lanterna e agachamento iguais.
 	head.rotation.x = head_pitch
-	flashlight.visible = flashlight_on and not is_hidden
+	flashlight.visible = (flashlight_on or uv_on) and not is_hidden
+	# Luz roxa: cor e força diferentes, para todo mundo ver quem está usando.
+	flashlight.light_color = UV_COLOR if uv_on else Color(1.0, 0.93, 0.78)
+	flashlight.light_energy = 6.0 if uv_on else 4.0
 	body_shape.disabled = is_hidden
 	if not is_multiplayer_authority():
 		person.visible = not is_hidden
@@ -687,3 +711,91 @@ func _add_dust() -> void:
 	dust.mesh = q
 	dust.position = Vector3(0, 0, -2.0)
 	camera.add_child(dust)
+
+
+# --- Luz especial (roxa) ---
+
+func _toggle_uv() -> void:
+	if uv_on:
+		uv_on = false
+	elif uv_charge >= UV_MIN and not is_hidden and not dying:
+		uv_on = true
+		_shake = maxf(_shake, 0.1)
+	elif hud:
+		show_message("A luz roxa está recarregando...", 1.5)
+
+
+func _update_uv(delta: float) -> void:
+	if uv_on:
+		uv_charge = maxf(0.0, uv_charge - UV_DRAIN * delta)
+		if uv_charge <= 0.0 or is_hidden or dying:
+			uv_on = false
+	else:
+		uv_charge = minf(1.0, uv_charge + UV_RECHARGE * delta)
+	if hud:
+		hud.set_uv(uv_charge, uv_on, uv_charge >= UV_MIN)
+
+
+# --- Morte (o monstro pegou este jogador) ---
+
+## Roda em todos os computadores. Quem morreu vê a cena de fora do corpo, os outros veem o boneco caindo.
+func play_death(monster_pos: Vector3, secs: float) -> void:
+	if dying:
+		return
+	dying = true
+	uv_on = false
+	velocity = Vector3.ZERO
+	var face := Vector3(monster_pos.x, global_position.y, monster_pos.z)
+	if is_multiplayer_authority() and face.distance_to(global_position) > 0.1:
+		look_at(face, Vector3.UP) # vira para o monstro
+	person.visible = true
+	person.die()
+	name_tag.visible = false
+	if is_multiplayer_authority():
+		_death_camera(monster_pos, secs)
+	get_tree().create_timer(secs + 0.2).timeout.connect(_end_death)
+
+
+func _death_camera(monster_pos: Vector3, secs: float) -> void:
+	if hud:
+		hud.death_fx(secs)
+	if heart_audio:
+		heart_audio.stop()
+	_death_cam = Camera3D.new()
+	_death_cam.fov = 60.0
+	get_parent().add_child(_death_cam)
+	var body := global_position
+	var mid := (body + Vector3(monster_pos.x, 0, monster_pos.z)) / 2.0
+	var side := (Vector3(monster_pos.x, 0, monster_pos.z) - Vector3(body.x, 0, body.z)).normalized().cross(Vector3.UP)
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	# Começa nos olhos do jogador e se afasta devagar, girando em volta da cena.
+	_death_cam.global_position = camera.global_position
+	_death_cam.look_at(mid + Vector3(0, 1.3, 0), Vector3.UP)
+	_death_cam.current = true
+	var tw := _death_cam.create_tween()
+	var steps := 24
+	for k in steps:
+		var a := float(k + 1) / steps
+		var orbit := side.rotated(Vector3.UP, a * 1.1)
+		var pos := mid + orbit * lerpf(0.6, 2.3, minf(a * 1.6, 1.0)) + Vector3(0, lerpf(1.6, 2.4, a), 0)
+		tw.tween_callback(func():
+			if is_instance_valid(_death_cam):
+				_death_cam.global_position = _death_cam.global_position.lerp(pos, 0.6)
+				_death_cam.look_at(mid + Vector3(0, lerpf(1.2, 0.5, a), 0), Vector3.UP)
+				_death_cam.rotation.z = randf_range(-0.03, 0.03) * (1.0 - a))
+		tw.tween_interval(secs / steps)
+
+
+func _end_death() -> void:
+	dying = false
+	person.revive()
+	if is_instance_valid(_death_cam):
+		_death_cam.queue_free()
+	_death_cam = null
+	if is_multiplayer_authority():
+		camera.current = true
+		person.visible = false
+	else:
+		person.visible = not is_hidden
+		name_tag.visible = not is_hidden

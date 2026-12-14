@@ -17,6 +17,7 @@ const ACTIONS := [
 	["crouch", "Agachar", [KEY_CTRL]],
 	["interact", "Interagir / esconder", [KEY_E]],
 	["flashlight", "Lanterna", [KEY_F]],
+	["uv_light", "Luz roxa (atordoa o monstro)", [KEY_Q]],
 ]
 
 const DEFAULTS := {
@@ -137,7 +138,9 @@ func _load() -> void:
 	for k in DEFAULTS:
 		values[k] = cfg.get_value("opcoes", k, DEFAULTS[k])
 	for a in ACTIONS:
-		var b = cfg.get_value("teclas", a[0], null)
+		if not cfg.has_section_key("teclas", a[0]):
+			continue # tecla nova (de uma versão mais nova do jogo): fica a padrão
+		var b = cfg.get_value("teclas", a[0])
 		if b is Dictionary and b.has("type") and b.has("code"):
 			binds[a[0]] = b
 

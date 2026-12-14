@@ -25,6 +25,8 @@ var _note_panel: PanelContainer
 var _note_label: Label
 var _note_time := 0.0
 var _fade: ColorRect
+var _uv_bg: ColorRect
+var _uv_bar: ColorRect
 
 
 func _ready() -> void:
@@ -191,6 +193,17 @@ void fragment() {
 	_stamina_bar.size = Vector2(240, 6)
 	_stamina_bg.add_child(_stamina_bar)
 
+	# Carga da luz roxa, logo acima da estamina.
+	_uv_bg = ColorRect.new()
+	_uv_bg.color = Color(0, 0, 0, 0.4)
+	_uv_bg.size = Vector2(160, 5)
+	_uv_bg.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_uv_bg.position = Vector2(-80, -52)
+	root.add_child(_uv_bg)
+	_uv_bar = ColorRect.new()
+	_uv_bar.size = Vector2(160, 5)
+	_uv_bg.add_child(_uv_bar)
+
 
 func set_stamina(ratio: float, exhausted: bool) -> void:
 	_stamina_bar.size.x = 240.0 * clamp(ratio, 0.0, 1.0)
@@ -336,3 +349,43 @@ func set_debug(text: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F3:
 		_debug.visible = not _debug.visible
+
+
+## Barra roxa da luz especial: aparece quando está ligada ou recarregando.
+func set_uv(charge: float, on: bool, ready: bool) -> void:
+	if _uv_bar == null:
+		return
+	_uv_bar.size.x = 160.0 * clampf(charge, 0.0, 1.0)
+	_uv_bar.color = Color(0.7, 0.35, 1.0, 0.95) if on else (Color(0.55, 0.3, 0.8, 0.6) if ready else Color(0.35, 0.25, 0.45, 0.6))
+	_uv_bg.visible = on or charge < 0.999
+
+
+## Morte: a tela fica vermelha e escura, treme e no fim apaga (o jogo leva a pessoa de volta).
+func death_fx(secs: float) -> void:
+	var red := ColorRect.new()
+	red.color = Color(0.45, 0.0, 0.0, 0.0)
+	red.set_anchors_preset(Control.PRESET_FULL_RECT)
+	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(red)
+	var txt := Label.new()
+	txt.text = "O MONSTRO TE PEGOU"
+	txt.set_anchors_preset(Control.PRESET_CENTER)
+	txt.position = Vector2(-220, 120)
+	txt.size = Vector2(440, 60)
+	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	txt.add_theme_font_size_override("font_size", 40)
+	txt.add_theme_color_override("font_color", Color(0.9, 0.1, 0.08))
+	txt.modulate.a = 0.0
+	add_child(txt)
+	var tw := create_tween()
+	tw.tween_property(red, "color:a", 0.55, 0.15)
+	tw.tween_property(red, "color:a", 0.25, 0.6)
+	tw.parallel().tween_property(txt, "modulate:a", 1.0, 0.8).set_delay(0.6)
+	tw.tween_interval(maxf(0.1, secs - 2.2))
+	tw.tween_property(red, "color", Color(0, 0, 0, 1), 0.8)
+	tw.tween_interval(0.4)
+	tw.tween_property(red, "color:a", 0.0, 0.8)
+	tw.parallel().tween_property(txt, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func():
+		red.queue_free()
+		txt.queue_free())

@@ -48,10 +48,24 @@ func setup(shirt: Color) -> void:
 		_capsule(sh, 0.055, 0.58, Vector3(0, -0.27, 0), cloth)
 		_capsule(sh, 0.05, 0.12, Vector3(0, -0.6, 0), skin)
 		_arms.append(sh)
+	_usar_modelo()
 
 
 ## speed em m/s; crouch 0..1; se está vivo e andando as pernas e braços balançam.
 func animate(speed: float, crouch: float, sprinting: bool, delta: float) -> void:
+	if _dead:
+		return
+	if _anim:
+		var moving_m := speed > 0.3
+		if crouch > 0.5:
+			_tocar(_A_AGACHADO, clampf(speed / 1.5, 0.0, 1.3) if moving_m else 0.0)
+		elif moving_m and sprinting:
+			_tocar(_A_CORRER, clampf(speed / 5.5, 0.7, 1.3))
+		elif moving_m:
+			_tocar(_A_ANDAR, clampf(speed / 1.8, 0.6, 1.6))
+		else:
+			_tocar(_A_PARADO, 1.0)
+		return
 	var moving := speed > 0.3
 	_t += delta * (4.0 + speed * 1.6)
 	var target := clampf(speed / 3.0, 0.0, 1.0) * (0.9 if sprinting else 0.6) if moving else 0.0
@@ -102,3 +116,59 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	m.material_override = mat
 	m.position = pos
 	parent.add_child(m)
+
+
+# --- Modelo 3D do Hyper3D (assets/modelos/jogador.glb): eletricista com esqueleto e animações ---
+
+const _A_PARADO := "human_000093"
+const _A_ANDAR := "human_000089"
+const _A_CORRER := "human_000067"
+const _A_AGACHADO := "human_000073"
+const _A_MORRER := "human_000014" # dá dois passos para trás e cai para a frente (4,4 s)
+
+var _anim: AnimationPlayer
+var _modelo: Node3D
+var _dead := false
+
+
+func _usar_modelo() -> void:
+	var M = preload("res://scripts/modelos.gd")
+	_modelo = M.criar("jogador", Vector3(3.0, 1.78, 3.0), 180.0) # a altura manda (1,78 m)
+	if _modelo == null:
+		return
+	for n in find_children("*", "MeshInstance3D", true, false):
+		n.visible = false
+	add_child(_modelo)
+	_anim = M.animador(_modelo)
+	if _anim:
+		for nome in _anim.get_animation_list():
+			_anim.get_animation(nome).loop_mode = Animation.LOOP_NONE if nome == _A_MORRER else Animation.LOOP_LINEAR
+		_tocar(_A_PARADO, 1.0)
+
+
+func _tocar(nome: String, velocidade: float) -> void:
+	if _anim == null or not _anim.has_animation(nome):
+		return
+	if _anim.current_animation != nome:
+		_anim.play(nome, 0.2)
+	_anim.speed_scale = velocidade
+
+
+## O monstro pegou: toca a animação de morte (ou, sem modelo, o boneco tomba para a frente).
+func die() -> void:
+	_dead = true
+	scale.y = 1.0
+	if _anim and _anim.has_animation(_A_MORRER):
+		_anim.play(_A_MORRER, 0.1)
+		_anim.speed_scale = 1.0
+		return
+	var tw := create_tween()
+	tw.tween_property(self, "rotation:x", -0.25, 0.4)
+	tw.tween_property(self, "rotation:x", 1.45, 0.9).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
+func revive() -> void:
+	_dead = false
+	rotation.x = 0.0
+	if _anim:
+		_tocar(_A_PARADO, 1.0)

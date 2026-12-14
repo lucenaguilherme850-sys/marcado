@@ -26,6 +26,7 @@ const CUTSCENE := preload("res://scripts/cutscene.gd")
 var players_root: Node3D
 var spawner: MultiplayerSpawner
 var monster: CharacterBody3D
+var exterior: Node3D # o bairro lá fora
 
 # Estado da rodada (o anfitrião decide, todos recebem)
 var fuses_taken: Array = []
@@ -113,6 +114,11 @@ func _init() -> void:
 	_build_environment()
 	_build_cabin()
 	_load_floor(0)
+	# O bairro lá fora (visto pelas janelas), montado uma vez só.
+	exterior = preload("res://scripts/exterior.gd").new()
+	add_child(exterior)
+	exterior.build(width * CELL, height * CELL)
+	exterior.set_floor(floor_idx)
 
 	monster = MONSTER_SCRIPT.new()
 	monster.world = self
@@ -166,6 +172,9 @@ func _load_floor(i: int) -> void:
 	fuses_taken = []
 	fuse_cells = []
 	_rng.seed = 1234 + i * 977
+	_set_floor_lit(false)
+	if exterior:
+		exterior.set_floor(i)
 	_parse_map(data.map)
 	_build_level()
 	_build_nav()
@@ -810,9 +819,12 @@ func _build_level() -> void:
 	for y in height:
 		var x := 0
 		while x < width:
-			if tile(Vector2i(x, y)) == "#":
+			if is_window(Vector2i(x, y)):
+				_build_window(Vector2i(x, y))
+				x += 1
+			elif tile(Vector2i(x, y)) == "#":
 				var start := x
-				while x < width and tile(Vector2i(x, y)) == "#":
+				while x < width and tile(Vector2i(x, y)) == "#" and not is_window(Vector2i(x, y)):
 					x += 1
 				var run := x - start
 				var wall_center := Vector3((start + run / 2.0) * CELL, WALL_H / 2.0, y * CELL + CELL / 2.0)
@@ -851,7 +863,7 @@ func _build_level() -> void:
 				"L":
 					var r := _rng.randf()
 					if r < _dead_lights:
-						pass # lâmpada queimada: fica escuro de propósito
+						_add_light(p, 5.5, 0.5, false, true) # lâmpada queimada: só acende quando a energia do andar volta
 					else:
 						_add_light(p, 5.5, 0.5, r < _dead_lights + 0.35)
 				"S":
@@ -948,7 +960,7 @@ func _make_fuse(i: int) -> Node3D:
 	return fuse
 
 
-func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) -> void:
+func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool, dead := false) -> void:
 	var light := OmniLight3D.new()
 	light.position = p + Vector3(0, WALL_H - 0.3, 0)
 	light.omni_range = light_range
@@ -959,6 +971,9 @@ func _add_light(p: Vector3, light_range: float, energy: float, flicker: bool) ->
 	light.shadow_normal_bias = 2.5
 	light.light_volumetric_fog_energy = 1.5
 	light.set_meta("base", energy)
+	light.set_meta("dead", dead)
+	if dead:
+		light.visible = false
 	level.add_child(light)
 	_lights.append(light)
 	# Lâmpada visível no teto
@@ -995,7 +1010,7 @@ func _build_cling_spots() -> void:
 			if not tile(c) in [".", "L"]:
 				continue
 			for d in dirs:
-				if tile(c + d) == "#" and _rng.randf() < 0.22:
+				if tile(c + d) == "#" and not is_window(c + d) and _rng.randf() < 0.22:
 					var dir := Vector3(d.x, 0, d.y)
 					var center := cell_to_world(c)
 					cling_spots.append({
@@ -1353,6 +1368,7 @@ func _apply_state(floor_number: int, fuses: Array, cells: Array, caps: int, end_
 		fuse_nodes[i].visible = running and not fuses_taken[i]
 	var found := fuses_taken.count(true)
 	_update_elevator(found == fuse_count)
+	_set_floor_lit(found == fuse_count and running)
 	var me := local_player()
 	if me:
 		me.on_round_state(found, captures, MAX_CAPTURES, ended, fuse_count, FLOORS_DATA.FLOORS[floor_idx].label, FLOORS_DATA.FLOORS[floor_idx].name)
@@ -1383,6 +1399,8 @@ func request_fuse(index: int) -> void:
 	var item: String = FLOORS_DATA.FLOORS[floor_idx].item
 	_announce.rpc("%s achou um %s (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), item, found, fuse_count])
 	if found == fuse_count:
+		monster.vanish()
+		_announce.rpc("A energia do andar voltou! As luzes acenderam e o monstro sumiu.")
 		if floor_idx == FLOORS_DATA.FLOORS.size() - 1:
 			_announce.rpc("Tudo no lugar! Corram para o elevador (lado direito). Quem estiver marcado não pode entrar: passem a marca ou despistem ele antes.")
 		else:
@@ -1436,13 +1454,19 @@ func _box(center: Vector3, size: Vector3, material: Material) -> StaticBody3D:
 
 func _update_lights() -> void:
 	# Lâmpadas perto do monstro enlouquecem: é o aviso de que ele está por perto.
+	# Com a energia do andar ligada (missão completa), todas acendem fortes e firmes.
 	var mpos: Vector3 = monster.global_position if monster and monster.is_inside_tree() else Vector3(-999, 0, -999)
-	var active: bool = round_running and ended == ""
+	var active: bool = round_running and ended == "" and not _floor_lit
 	for l in _lights:
 		var base: float = l.get_meta("base")
+		var dead: bool = l.get_meta("dead", false)
 		var d := Vector2(l.position.x - mpos.x, l.position.z - mpos.z).length()
 		var e := l.light_energy
-		if active and d < 7.0:
+		if _floor_lit:
+			e = base * 2.6
+		elif dead:
+			e = 0.0
+		elif active and d < 7.0:
 			if randf() < 0.3:
 				e = 0.0 if randf() < 0.6 else base * randf_range(0.3, 1.2)
 		elif l in _flicker_lights:
@@ -1450,9 +1474,55 @@ func _update_lights() -> void:
 				e = 0.0 if e > 0.05 else base
 		else:
 			e = base
+		l.visible = _floor_lit or not dead
 		l.light_energy = e
 		var bm: StandardMaterial3D = l.get_meta("bulb")
-		bm.emission_energy_multiplier = 0.1 if e < 0.05 else 1.5
+		bm.emission_energy_multiplier = 0.1 if e < 0.05 else (3.0 if _floor_lit else 1.5)
+
+
+var _floor_lit := false
+
+## Energia do andar ligada: todas as lâmpadas acendem e o prédio fica mais claro.
+func _set_floor_lit(on: bool) -> void:
+	if on == _floor_lit:
+		return
+	_floor_lit = on
+	if _env:
+		_env.ambient_light_energy = 1.4 if on else 0.3
+		_env.fog_density = FLOORS_DATA.FLOORS[floor_idx].fog * (0.5 if on else 1.0)
+	if on and is_inside_tree():
+		var a := AudioStreamPlayer.new()
+		a.stream = SFX.get_sound("ding")
+		a.bus = "Mundo"
+		a.pitch_scale = 0.5
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
+
+
+## Cada jogador avisa se a luz roxa dele está em cima do monstro.
+@rpc("any_peer", "call_local", "reliable")
+func report_uv(on: bool) -> void:
+	if not _is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	monster.report_uv(sender, on and ended == "" and round_running)
+
+
+## O monstro pegou alguém: todo mundo vê a animação de morte (uns 4 s); depois o anfitrião conta a captura.
+func begin_kill(peer: int) -> void:
+	_kill_fx.rpc(peer, monster.global_position)
+
+
+@rpc("authority", "call_local", "reliable")
+func _kill_fx(peer: int, monster_pos: Vector3) -> void:
+	var p := get_player(peer)
+	if p and p.has_method("play_death"):
+		p.play_death(monster_pos, monster.KILL_TIME)
+	if monster and monster.scream_player:
+		monster.scream_player.play()
 
 
 func _update_ambient_events(delta: float) -> void:
@@ -1581,7 +1651,7 @@ func _update_shadows(delta: float) -> void:
 	if cam == null:
 		return
 	var from := cam.global_position
-	var order := _lights.duplicate()
+	var order := _lights.filter(func(l): return l.visible)
 	order.sort_custom(func(a, b): return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
 	for i in order.size():
 		order[i].shadow_enabled = i < 3
@@ -1591,3 +1661,36 @@ func _ready() -> void:
 	if modo_leve():
 		# Antisserrilhado MSAA custa caro em placa simples (no modo leve ele fica desligado).
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+
+
+# --- Janelas de verdade (dá para ver o bairro lá fora) ---
+
+const WIN_BOTTOM := 0.9
+const WIN_TOP := 2.2
+
+## Janela: parede de fora do prédio, com chão livre do lado de dentro, uma a cada três quadrados.
+func is_window(c: Vector2i) -> bool:
+	if not (c.x == 0 or c.y == 0 or c.x == width - 1 or c.y == height - 1):
+		return false
+	if (c.x == 0 or c.x == width - 1) and (c.y == 0 or c.y == height - 1):
+		return false # canto
+	if tile(c) != "#" or posmod(c.x + c.y, 3) != 0:
+		return false
+	var inside := Vector2i(clampi(c.x, 1, width - 2), clampi(c.y, 1, height - 2))
+	return tile(inside) in [".", "L"]
+
+
+## Parede com o vão da janela: peitoril embaixo, viga em cima e uma "parede invisível" no vão
+## (ninguém sai pela janela, mas dá para ver lá fora).
+func _build_window(c: Vector2i) -> void:
+	var p := cell_to_world(c)
+	_box(p + Vector3(0, WIN_BOTTOM / 2.0, 0), Vector3(CELL, WIN_BOTTOM, CELL), _mat_wall)
+	_box(p + Vector3(0, (WIN_TOP + WALL_H) / 2.0, 0), Vector3(CELL, WALL_H - WIN_TOP, CELL), _mat_wall)
+	var body := StaticBody3D.new()
+	body.position = p + Vector3(0, (WIN_BOTTOM + WIN_TOP) / 2.0, 0)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(CELL, WIN_TOP - WIN_BOTTOM, CELL)
+	cs.shape = bs
+	body.add_child(cs)
+	level.add_child(body)

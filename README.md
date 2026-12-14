@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.7.9): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.8.0): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -19,7 +19,11 @@ Protótipo em blocos cinza (versão 0.7.9): rede, fusíveis, monstro em 3D, arm�
 - O monstro vaga, gruda de lado nas paredes e, quando alguém olha para ele, grita e marca essa pessoa.
 - Depois do grito, o monstro espera 1,6 s antes de correr. Ele começa devagar (3,4 m/s) e acelera até 4,6 m/s. Correndo (5,6 m/s) dá para fugir; andando (3,0 m/s), não.
 - Passar a marca: o marcado leva o monstro até um amigo, e o amigo olha para ele a menos de 6 m. Quem passou não pode receber de volta por 30 s.
-- Atordoar: dois jogadores não marcados apontando a lanterna para o monstro o paralisam por 3 s.
+- Luz roxa: aperte **Q** (ou o botão direito do mouse) e aponte a lanterna para o monstro. A luz especial roxa o atordoa por uns 3 s, tempo de fugir. Ela gasta carga (barra roxa) e recarrega sozinha.
+- Despistar: o monstro só persegue enquanto te vê. Se perder de vista, vai até onde te viu por último, procura um pouco e desiste. Armário faz ele desistir mais rápido.
+- Morte: quando ele pega alguém, segura a pessoa por uns 4 s (a câmera sai do corpo e mostra o monstro em cima). Os jogadores agora são um eletricista em 3D (Hyper3D) com animações de andar, correr, agachar e morrer.
+- Missão do andar completa: as luzes do andar acendem todas e o monstro some até o próximo andar.
+- Janelas de verdade: pelas janelas dá para ver o bairro de noite, com ruas, postes, árvores, carros, casas e prédios com janelas acesas, e neblina. Tudo "sem sombreamento" e em MultiMesh, para pesar pouco (`scripts/exterior.gd`).
 - Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.

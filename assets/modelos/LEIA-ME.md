@@ -24,3 +24,11 @@ Se um arquivo for apagado, o jogo volta a usar a peça feita por código (`scrip
 | luminaria.glb | Luminária pendurada em volta de cada lâmpada | `world.gd` → `_add_light` |
 
 Os olhos do monstro agora brilham: duas esferas e uma luz presas ao osso da cabeça (`monster_rig.gd` → `_olhos_no_modelo`).
+
+## Terceira leva (14/12/2026)
+
+| Arquivo | O que é | Onde aparece |
+|---|---|---|
+| jogador.glb | Eletricista (capacete amarelo, macacão azul) com esqueleto e 5 animações: `human_000093` (parado), `human_000089` (andar), `human_000067` (correr), `human_000073` (andar agachado), `human_000014` (morrer, 4,4 s) | `scripts/person_rig.gd` |
+
+Texturas reduzidas para 1024 px no Blender; o original fica em `Documentos/hyper3d_originais/jogador`.

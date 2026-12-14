@@ -149,14 +149,14 @@ func _process(delta: float) -> bool:
 				check(m.marked_peer == 2, "marca não volta para quem acabou de passar")
 				m._lookers.clear()
 				m.state = 4
-				m.report_look(1, 2) # dois jogadores não marcados com lanterna
-				m.report_look(3, 2)
+				m.report_uv(1, true) # alguém aponta a luz roxa para ele
 				step = 10
 		10:
 			var m = w.monster
 			w.get_player(2).global_position = Vector3(m.position.x + 5.0, 0.1, m.position.z)
 			if m.state == 5: # STUNNED
-				check(true, "duas lanternas atordoaram o monstro")
+				check(true, "a luz roxa atordoou o monstro")
+				m._uv.clear()
 				m._lookers.clear()
 				step = 11
 				t = 0.0

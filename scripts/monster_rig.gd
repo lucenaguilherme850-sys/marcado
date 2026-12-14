@@ -212,7 +212,9 @@ func _tocar(nome: String, velocidade: float) -> void:
 ## Anima o corpo conforme o estado do monstro (mesmos números do enum de monster.gd).
 func animate(state: int, speed: float, delta: float) -> void:
 	if _modelo_anim:
-		if state == 4 and speed > 0.2:
+		if state == 7: # pegando alguém: o corpo inteiro se debate em cima da vítima
+			_tocar(_ANIM_PARADO, 2.6)
+		elif state == 4 and speed > 0.2:
 			_tocar(_ANIM_CORRER, clampf(speed / 5.0, 0.6, 1.4))
 		elif state in [1, 6] and speed > 0.2:
 			_tocar(_ANIM_ANDAR, clampf(speed / 1.6, 0.6, 1.6))
@@ -248,7 +250,7 @@ func animate(state: int, speed: float, delta: float) -> void:
 			knee_x = [0.0, 0.0]
 			head = Vector3(0.1, sin(_t * 0.15) * 0.4, 0.35)
 			eye_energy = 1.2
-		3: # grito: abre os braços, joga a cabeça para trás e escancara a boca
+		3, 7: # grito (e pegando alguém): abre os braços, joga a cabeça para trás e escancara a boca
 			lean = 0.15
 			sh_x = [0.4, 0.4]
 			sh_z = [-1.3, 1.3]
