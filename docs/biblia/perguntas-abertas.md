@@ -7,3 +7,10 @@
 6. Cutscenes: quantas, quais momentos, qual plataforma de IA, duração e estilo? Em que idioma/voz?
 7. O jogo continua no Edifício Santa Luzia ou o enredo novo muda o cenário?
 8. Quantos picos de áudio/impacto por andar e com que intervalo?
+
+## Abertura com 4 personagens (ver `secundario-abertura-4-personagens.md`)
+9. Os 2 novos (pedreiro-marreteiro e ex-vigilante) servem, ou prefere outras histórias? Qual é o 3º do bloco?
+10. Dona Celina como contratante, com "gente que ninguém procura", combina com o que você imagina?
+11. Cada jogador escolhe o personagem ou é sorteado? Com 5 ou 6 jogadores, repete ou há personagens extras?
+12. As cenas têm narração falada (voz de IA) ou só imagem, som e legenda? Qual plataforma de vídeo você vai usar?
+13. Cada jogador espera os outros terminarem a cena, ou entra assim que acabar?
