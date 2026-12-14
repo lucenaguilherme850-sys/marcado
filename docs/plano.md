@@ -3,12 +3,14 @@
 Legenda: [R] precisa de resposta do usuário (ver `biblia/perguntas-abertas.md`).
 
 ## Fase 0: decidir (sem código)
-1. [R] Fechar personagem 3, vilão (motivo) e final. Nada de roteiro novo antes disso.
+1. [R] Fechar o final e a relação voz/monstro (personagens, nomes, contratante e vilão já estão decididos).
 2. Registrar respostas em `biblia/`.
 
 ## Fase 1: enredo no que já existe (`scripts/lore.gd`)
-3. Ligar os personagens às notas: um bilhete/objeto por andar que mostre a "vida antes" de cada um.
-4. Reescrever o vilão para provocar as vidas dos jogadores (falas em picos, não o tempo todo).
+3. Reescrever `lore.gd` sem a síndica Celina: bilhetes, pichações, ordem de serviço e finais para a lore da voz ao telefone.
+3b. Ligar os 4 personagens aos andares e a objetos que mostrem a "vida antes".
+4. Implementar as falas do vilão por telefones, rádios e interfones, em picos (poucas por andar), usando a vida de cada jogador.
+4b. Escolha de personagem no menu (máx. 4 jogadores) e cena de abertura por jogador, todas com 40 s.
 5. Desenhar o final forte e ajustar `END_*` e `ENDING_LINES`.
 
 ## Fase 2: ritmo e áudio (`scripts/sfx.gd`, `monster.gd`)
@@ -20,7 +22,7 @@ Legenda: [R] precisa de resposta do usuário (ver `biblia/perguntas-abertas.md`)
 9. Medir FPS por andar (modo leve incluído).
 
 ## Fase 4: cutscenes
-10. [R] Lista de cenas e roteiro de prompts para vídeo de IA; ponto de encaixe em `cutscene.gd`.
+10. [R] Escolher ferramentas grátis (proposta em `biblia/secundario-abertura-4-personagens.md`), gravar as 4 narrações (voz do Codex) e gerar os vídeos; depois encaixar em `cutscene.gd`.
 
 ## Fase 5: polimento
 11. Modelos e sons finais, créditos (`CREDITOS.md`), teste com 4 a 6 jogadores.

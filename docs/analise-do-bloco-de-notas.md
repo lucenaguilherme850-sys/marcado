@@ -16,8 +16,10 @@
 - Personagem 1 (eletricista viúvo) e Personagem 2 (ex-rico que perdeu tudo): origem, queda e por que aceitam o trabalho bem pago.
 - Os pilares acima (tom, áudio, ritmo).
 
-## Falta ou está incompleto
-- Personagem 3: em branco.
+## Atualização (2026-12-14)
+Fechado desde a primeira análise: 4 personagens e nomes, contratante e vilão (opção B), abertura narrada em 1ª pessoa de 40 s cada, até 4 jogadores. Ver `biblia/` e `decisoes.md`.
+
+## Falta ou está incompleto (restante)
 - Os dois personagens não estão no código: hoje os jogadores são "eletricistas" genéricos (`scripts/lore.gd`, `person_rig.gd`).
 - Vilão: o código tem Otávio/"Inquilino" e a síndica Celina, mas o bloco pede provocação sobre a vida dos jogadores, que ainda não existe.
 - Final forte: existem 3 finais (win/bad/lose), mas nenhum foi desenhado com o "impacto" pedido.
