@@ -8,7 +8,7 @@ extends RefCounted
 ## em pedaços do mapa (cada pedaço recebe só as lâmpadas de perto) e sem projetar sombra.
 ## Nenhuma peça fica no mesmo plano de outra (sem "listras" de z-fighting).
 
-const CHUNK := Vector2(18.0, 13.5) # tamanho de cada pedaço do mapa, em metros
+const CHUNK := Vector2(35.0, 21.0) # tamanho de cada pedaço do mapa, em metros
 const OPEN := ".SLXPsmecgbFH" # quadrados que não são parede
 const FLOOR := ".SLX" # chão livre (sem móvel encostado)
 
@@ -41,6 +41,12 @@ func _run() -> void:
 	_risers()
 	_windows()
 	_panels()
+	_switches()
+	_pictures()
+	_rugs()
+	_debris()
+	_cobwebs()
+	_curtains()
 	_flush()
 
 
@@ -63,6 +69,17 @@ func _make_mats() -> void:
 	glow.emission = Color(0.18, 0.24, 0.36) # luar entrando pelas frestas
 	glow.emission_energy_multiplier = 0.6
 	mats.glow = glow
+	mats.plate = _m(Color(0.62, 0.6, 0.52), 0.6)
+	mats.pframe = _m(Color(0.12, 0.08, 0.05), 0.7)
+	mats.canvas0 = _m(Color(0.35, 0.3, 0.22), 0.9)
+	mats.canvas1 = _m(Color(0.2, 0.25, 0.27), 0.9)
+	mats.canvas2 = _m(Color(0.32, 0.2, 0.18), 0.9)
+	mats.rug = _m([Color(0.3, 0.08, 0.06), Color(0.12, 0.14, 0.2), Color(0.22, 0.16, 0.08)][f], 1.0)
+	mats.paper = _m(Color(0.62, 0.58, 0.48), 0.9)
+	mats.curtain0 = _m(Color(0.32, 0.1, 0.08), 0.95)
+	mats.curtain1 = _m(Color(0.45, 0.42, 0.34), 0.95)
+	mats.rod = _m(Color(0.15, 0.13, 0.1), 0.5, 0.5)
+	mats.web = _web_mat()
 
 
 func _m(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
@@ -135,13 +152,13 @@ func _flush() -> void:
 	cyl.radial_segments = 8
 	cyl.rings = 1
 	var shapes := {"base": box, "crown": box, "wall": box, "beam": box, "pipe": cyl, "pipe2": cyl, "duct": box,
-		"wire": box, "box": box, "wood": box, "frame": box, "glow": box, "riser": cyl}
+		"wire": box, "box": box, "wood": box, "frame": box, "glow": box, "riser": cyl, "rod": cyl, "web": _web_quad()}
 	for key in groups:
 		var kind: String = groups[key][0]
 		var list: Array = groups[key][1]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = shapes[kind]
+		mm.mesh = shapes.get(kind, box)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i])
@@ -379,3 +396,173 @@ func _panels() -> void:
 			sign.position = center + n * 0.012 + Vector3(0, 1.4, 0)
 			sign.basis = Basis(Vector3.UP.cross(n).normalized(), Vector3.UP, n)
 			w.level.add_child(sign)
+
+
+# --- Detalhes de dentro dos cômodos ---
+
+func _web_quad() -> QuadMesh:
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	return q
+
+
+## Teia de aranha desenhada numa textura pequena (fios saindo do canto e anéis).
+func _web_mat() -> StandardMaterial3D:
+	var size := 64
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for k in 7:
+		var ang := k / 6.0 * PI / 2.0
+		for s in size:
+			var x := int(cos(ang) * s)
+			var y := int(sin(ang) * s)
+			if x < size and y < size:
+				img.set_pixel(x, y, Color(0.8, 0.8, 0.78, 0.55))
+	for ring in [12, 22, 33, 45, 58]:
+		for a in 90:
+			var ang := a / 89.0 * PI / 2.0
+			var rr: float = ring + sin(a * 0.7) * 1.5
+			var x := int(cos(ang) * rr)
+			var y := int(sin(ang) * rr)
+			if x < size and y < size:
+				img.set_pixel(x, y, Color(0.8, 0.8, 0.78, 0.4))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.3
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 1.0
+	return m
+
+
+## Interruptor ao lado de cada porta (dos dois lados) e tomadas baixas espalhadas pelas paredes.
+func _switches() -> void:
+	for y in w.height:
+		for x in w.width:
+			var c := Vector2i(x, y)
+			if w.tile(c) != "D":
+				continue
+			for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+				if not w.tile(c + d) in OPEN:
+					continue
+				var n := Vector3(d.x, 0, d.y)
+				var perp := Vector3(-n.z, 0, n.x)
+				var center: Vector3 = w.cell_to_world(c) + n * (cell / 2.0) + perp * 0.62 + Vector3(0, 1.15, 0)
+				_wall_box("plate", center, n, Vector3(0.08, 0.12, 0.015), 0.008)
+	var k := 0
+	for f in _faces():
+		var c: Vector2i = f[0]
+		var d: Vector2i = f[1]
+		if not _free_floor(c) or w.is_window(c + d) or w.tile(c) == "S":
+			continue
+		k += 1
+		if (c.x * 7 + c.y * 13 + k) % 9 != 0:
+			continue
+		var center := _face_center(c, d, 0.32)
+		if _near_avoid(center, 0.6):
+			continue
+		_wall_box("plate", center, -Vector3(d.x, 0, d.y), Vector3(0.08, 0.08, 0.015), 0.008)
+
+
+## Quadros velhos nas paredes dos cômodos (não nos corredores), alguns tortos.
+func _pictures() -> void:
+	if w.floor_idx == 1:
+		return # no escritório, quadros de aviso entram nos quadros de luz
+	var r := RandomNumberGenerator.new()
+	r.seed = 909 + w.floor_idx
+	for f in _faces():
+		var c: Vector2i = f[0]
+		var d: Vector2i = f[1]
+		if not _free_floor(c) or w.is_window(c + d) or w.tile(c) in "SX":
+			continue
+		if not _in_room(c) or r.randf() > 0.07:
+			continue
+		var center := _face_center(c, d, 1.6)
+		if _near_avoid(center, 1.2):
+			continue
+		avoid.append(center)
+		var n := -Vector3(d.x, 0, d.y)
+		var tilt := r.randf_range(-0.12, 0.12) if r.randf() < 0.4 else 0.0
+		var big := r.randf() < 0.4
+		var sz := Vector2(0.7, 0.5) if big else Vector2(0.4, 0.5)
+		_wall_box("pframe", center, n, Vector3(sz.x, sz.y, 0.04), 0.022, tilt)
+		_wall_box("canvas%d" % (r.randi() % 3), center, n, Vector3(sz.x - 0.08, sz.y - 0.08, 0.01), 0.045, tilt)
+
+
+## Um quadrado é "cômodo" se não for corredor: tem móvel por perto ou não forma uma faixa estreita.
+func _in_room(c: Vector2i) -> bool:
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if w.tile(c + Vector2i(dx, dy)) in "PsmecgbHF":
+				return true
+	return false
+
+
+## Tapete embaixo de cada mesa de sala (no escritório não).
+func _rugs() -> void:
+	if w.floor_idx == 1:
+		return
+	for y in w.height:
+		for x in w.width:
+			var c := Vector2i(x, y)
+			if w.tile(c) != "m" or w.tile(c + Vector2i(1, 0)) == "m" or w.tile(c - Vector2i(1, 0)) == "m":
+				continue
+			_box_at("rug", w.cell_to_world(c) + Vector3(0, 0.006, 0), Vector3(2.2, 0.012, 1.7))
+
+
+## Papéis, jornais velhos e cartas espalhados pelo chão.
+func _debris() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 313 + w.floor_idx
+	for y in w.height:
+		for x in w.width:
+			var c := Vector2i(x, y)
+			if not w.tile(c) in ".L" or r.randf() > 0.12:
+				continue
+			for k in r.randi_range(1, 3):
+				var p: Vector3 = w.cell_to_world(c) + Vector3(r.randf_range(-0.6, 0.6), 0.003 + k * 0.002, r.randf_range(-0.6, 0.6))
+				var b := Basis(Vector3.UP, r.randf() * TAU).rotated(Vector3.RIGHT, r.randf_range(-0.03, 0.03))
+				_add("paper", Transform3D(b.scaled_local(Vector3(r.randf_range(0.18, 0.32), 0.002, r.randf_range(0.22, 0.4))), p))
+
+
+## Teias de aranha nos cantos do teto.
+func _cobwebs() -> void:
+	for y in w.height:
+		for x in w.width:
+			var c := Vector2i(x, y)
+			if not _open(c) or (x * 5 + y * 11) % 6 != 0:
+				continue
+			for d in [[Vector2i(0, -1), Vector2i(-1, 0)], [Vector2i(0, -1), Vector2i(1, 0)], [Vector2i(0, 1), Vector2i(-1, 0)], [Vector2i(0, 1), Vector2i(1, 0)]]:
+				var a: Vector2i = d[0]
+				var b: Vector2i = d[1]
+				if w.tile(c + a) == "#" and w.tile(c + b) == "#":
+					var corner: Vector3 = w.cell_to_world(c) + Vector3(b.x, 0, a.y) * (cell / 2.0) + Vector3(0, wall_h, 0)
+					# quadrado inclinado de 45 graus ligando as duas paredes e o teto
+					var inward := -Vector3(b.x, 0, a.y).normalized()
+					var size := 0.8
+					var center := corner + inward * size * 0.35 - Vector3(0, size * 0.35, 0)
+					var face := (inward + Vector3.UP).normalized()
+					var side := Vector3(b.x, 0, -a.y).normalized().cross(Vector3.UP).normalized()
+					var up := face.cross(side).normalized()
+					_add("web", Transform3D(Basis(side * size, up * size, face), center))
+					break
+
+
+## Cortinas rasgadas nas janelas dos cômodos, com o varão em cima.
+func _curtains() -> void:
+	var bottom: float = w.WIN_BOTTOM
+	var top: float = w.WIN_TOP
+	for f in _faces():
+		var c: Vector2i = f[0]
+		var d: Vector2i = f[1]
+		if not w.is_window(c + d) or not _in_room(c):
+			continue
+		var n := -Vector3(d.x, 0, d.y)
+		var along := Vector3.UP.cross(n).normalized()
+		var center := _face_center(c, d, 0.0)
+		var kind := "curtain%d" % ((c.x + c.y) % 2)
+		_tube("rod", center + n * 0.12 + Vector3(0, top + 0.18, 0) - along * 0.95, center + n * 0.12 + Vector3(0, top + 0.18, 0) + along * 0.95, 0.015)
+		for s in [-1.0, 1.0]:
+			var length: float = (top + 0.15) - (bottom - 0.25) - (0.5 if (c.x * 3 + c.y + int(s)) % 3 == 0 else 0.0)
+			var cp: Vector3 = center + n * 0.12 + along * s * 0.72 + Vector3(0, top + 0.15 - length / 2.0, 0)
+			_wall_box(kind, cp, n, Vector3(0.42, length, 0.03), 0.0, s * 0.04)

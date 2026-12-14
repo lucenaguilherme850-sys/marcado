@@ -460,6 +460,11 @@ func _trocar_por_modelo(body: Node3D, nome: String, tamanho: Vector3, girar: flo
 	body.add_child(modelo)
 
 
+## Porta de verdade: vão de 1 m com batente, folha com dobradiça que abre e fecha (E) com animação.
+## Fechada, a folha tem colisão (segura o jogador e tapa a vista). O monstro abre as portas no caminho.
+const DOOR_W := 1.0 # largura do vão
+const DOOR_H := 2.3
+
 func _decorate_door(c: Vector2i, p: Vector3) -> void:
 	_door_counter += 1
 	var sides: Array[Vector2i] = []
@@ -473,27 +478,127 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		lbl.font_size = 40
 		lbl.pixel_size = 0.004
 		lbl.modulate = Color(0.85, 0.78, 0.55, 0.8)
-		lbl.position = p + dir * (CELL / 2.0 + 0.01) + Vector3(0, 2.65, 0)
+		lbl.position = p + dir * (CELL / 2.0 + 0.01) + Vector3(0, 2.6, 0)
 		lbl.rotation.y = atan2(dir.x, dir.z)
 		level.add_child(lbl)
-	if not sides.is_empty():
-		# Folha da porta presa numa dobradiça: balança quando alguém (ou algo) chega perto.
-		var dir0 := Vector3(sides[0].x, 0, sides[0].y)
-		var perp := Vector3(-dir0.z, 0, dir0.x)
-		for sd in [-1.0, 1.0]:
-			_deco(level, p + perp * sd * 0.76 + Vector3(0, 1.15, 0), Vector3(0.12 if absf(perp.x) > 0.5 else 0.2, 2.3, 0.12 if absf(perp.z) > 0.5 else 0.2), _mat_baseboard)
-		var hinge := Node3D.new()
-		hinge.position = p + perp * 0.7
-		level.add_child(hinge)
-		var leaf := Node3D.new()
-		leaf.position = Vector3(0, 1.05, 0.4)
-		hinge.add_child(leaf)
-		_deco(leaf, Vector3.ZERO, Vector3(0.04, 2.05, 0.8), _mat_wood)
-		# esticada para o tamanho exato da folha (antes encolhia e a porta ficava pequena, flutuando no vão)
-		_trocar_por_modelo(leaf, "porta", Vector3(0.06, 2.05, 0.8), 90.0, p.y, Vector3.ZERO, true)
-		var base := atan2(dir0.x, dir0.z)
-		hinge.rotation.y = base # aberta, encostada no batente: não mexe nem range quando alguém passa
-		_doors.append({"hinge": hinge, "base": base, "amount": 0.5, "near": false, "cd": 0.0, "pos": p})
+	if sides.is_empty():
+		return
+	var dir0 := Vector3(sides[0].x, 0, sides[0].y)
+	var perp := Vector3(-dir0.z, 0, dir0.x)
+	var thick := Vector3(absf(dir0.x), 0, absf(dir0.z)) * CELL # espessura da parede
+	var across := Vector3(absf(perp.x), 0, absf(perp.z)) # direção do vão
+	# completa a parede dos dois lados do vão (o quadrado tem 1,5 m e a porta 1 m)
+	var side_w := (CELL - DOOR_W) / 2.0
+	for sd in [-1.0, 1.0]:
+		_box(p + perp * sd * (DOOR_W / 2.0 + side_w / 2.0) + Vector3(0, WALL_H / 2.0, 0), thick + across * side_w + Vector3(0, WALL_H, 0), _mat_wall)
+	# batente escuro em volta do vão, aparecendo dos dois lados da parede
+	for sd in [-1.0, 1.0]:
+		_deco(level, p + perp * sd * (DOOR_W / 2.0 - 0.03) + Vector3(0, DOOR_H / 2.0, 0), thick + Vector3(0, 0, 0) + across * 0.07 + Vector3(0, DOOR_H, 0) + Vector3(absf(dir0.x), 0, absf(dir0.z)) * 0.04, _mat_baseboard)
+	_deco(level, p + Vector3(0, DOOR_H + 0.03, 0), thick + across * (DOOR_W + 0.02) + Vector3(0, 0.07, 0) + Vector3(absf(dir0.x), 0, absf(dir0.z)) * 0.04, _mat_baseboard)
+	# dobradiça num lado do vão; a folha vai da dobradiça até o outro lado
+	var leaf_w := DOOR_W - 0.06
+	var hinge := Node3D.new()
+	hinge.position = p + perp * (DOOR_W / 2.0 - 0.04)
+	level.add_child(hinge)
+	var leaf := AnimatableBody3D.new()
+	leaf.sync_to_physics = false
+	leaf.position = Vector3(0, DOOR_H / 2.0 - 0.02, leaf_w / 2.0)
+	hinge.add_child(leaf)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.05, DOOR_H - 0.06, leaf_w)
+	cs.shape = bs
+	leaf.add_child(cs)
+	_deco(leaf, Vector3.ZERO, Vector3(0.045, DOOR_H - 0.06, leaf_w), _mat_wood)
+	_trocar_por_modelo(leaf, "porta", Vector3(0.05, DOOR_H - 0.06, leaf_w), 90.0, p.y, Vector3.ZERO, true)
+	var idx := _doors.size()
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("door_index", idx)
+	var acs := CollisionShape3D.new()
+	var abs_ := BoxShape3D.new()
+	abs_.size = Vector3(0.3, DOOR_H - 0.2, leaf_w)
+	acs.shape = abs_
+	area.add_child(acs)
+	leaf.add_child(area)
+	var closed := atan2(-perp.x, -perp.z)
+	var opened := atan2(dir0.x, dir0.z)
+	var open := _door_counter % 4 == 0 # uma em cada quatro começa aberta
+	hinge.rotation.y = opened if open else closed
+	_doors.append({"hinge": hinge, "closed": closed, "opened": opened, "open": open, "pos": p})
+
+
+func is_door_open(i: int) -> bool:
+	return i >= 0 and i < _doors.size() and _doors[i].open
+
+
+## Jogador apertou E numa porta: o anfitrião confere e todos veem abrir ou fechar.
+@rpc("any_peer", "call_local", "reliable")
+func request_door(i: int) -> void:
+	if not _is_host() or i < 0 or i >= _doors.size():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	var p := get_player(sender if sender != 0 else 1)
+	var d: Dictionary = _doors[i]
+	if p == null or Vector2(p.global_position.x - d.pos.x, p.global_position.z - d.pos.z).length() > 3.0:
+		return
+	if d.open and _someone_near_door(d.pos, 0.85):
+		return # não fecha em cima de ninguém
+	_set_door.rpc(i, not d.open)
+
+
+func _someone_near_door(pos: Vector3, dist: float) -> bool:
+	for pl in players_root.get_children():
+		if Vector2(pl.global_position.x - pos.x, pl.global_position.z - pos.z).length() < dist:
+			return true
+	return false
+
+
+@rpc("authority", "call_local", "reliable")
+func _set_door(i: int, open: bool) -> void:
+	if i < 0 or i >= _doors.size():
+		return
+	var d: Dictionary = _doors[i]
+	if d.open == open:
+		return
+	d.open = open
+	var target: float = d.opened if open else d.closed
+	var hinge: Node3D = d.hinge
+	var from := hinge.rotation.y
+	var tw := create_tween()
+	tw.tween_method(func(v: float): hinge.rotation.y = lerp_angle(from, target, v), 0.0, 1.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if is_inside_tree():
+		var a := AudioStreamPlayer3D.new()
+		a.stream = _ambient_sound("creak")
+		a.bus = "Mundo"
+		a.unit_size = 2.5
+		a.max_distance = 14.0
+		a.volume_db = -14.0
+		a.pitch_scale = 1.25 if open else 1.05
+		a.position = d.pos + Vector3(0, 1.2, 0)
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
+
+
+## Para quem entrou no meio da partida: estado de todas as portas.
+@rpc("authority", "call_local", "reliable")
+func _door_states(states: Array) -> void:
+	for i in mini(states.size(), _doors.size()):
+		var d: Dictionary = _doors[i]
+		d.open = bool(states[i])
+		d.hinge.rotation.y = d.opened if d.open else d.closed
+
+
+## O monstro abre as portas fechadas no caminho (só o anfitrião decide).
+func _monster_opens_doors() -> void:
+	if not _is_host() or monster == null or monster.state in [0, 2] or _doors.is_empty():
+		return
+	for i in _doors.size():
+		var d: Dictionary = _doors[i]
+		if not d.open and Vector2(monster.position.x - d.pos.x, monster.position.z - d.pos.z).length() < 1.5:
+			_set_door.rpc(i, true)
 
 
 func _make_stairs(c: Vector2i, p: Vector3) -> void:
@@ -711,6 +816,8 @@ func _build_cabin() -> void:
 	_cab_sound.unit_size = 6.0
 	_cab_sound.position = Vector3(cx, 1.5, cz)
 	cab.add_child(_cab_sound)
+	_cab_sound.finished.connect(func():
+		if ride_active: _cab_sound.play()) # o motor continua enquanto sobe
 
 
 ## Alguém (o jogador local) está dentro da cabine?
@@ -1112,6 +1219,7 @@ func _process(delta: float) -> void:
 	_update_lights()
 	_update_shadows(delta)
 	_auto_close_elevator(delta)
+	_monster_opens_doors()
 	_update_phone(delta, local_player())
 	_update_ambient_events(delta)
 	_warn_cd -= delta
@@ -1184,18 +1292,20 @@ func restart_round() -> void:
 ## Elevador: todos dentro, ninguém marcado. As portas fecham, a cabine treme e sobe com todo mundo
 ## dentro (dá para andar na cabine), e as portas abrem no andar de cima. Sem tela preta e sem teleporte:
 ## o andar novo é montado do lado de fora enquanto as portas estão fechadas.
+const RIDE_TIME := 10.0 # segundos subindo, com as portas fechadas
+
 func _begin_ride() -> void:
 	ride_active = true
 	monster.reset_idle(monster.position)
 	var next := floor_idx + 1
 	_ride_fx.rpc(next)
-	await get_tree().create_timer(1.2).timeout
+	await get_tree().create_timer(2.0).timeout
 	if not is_inside_tree() or ended != "":
 		ride_active = false
 		return
 	_load_floor(next)
 	start_round(false)
-	await get_tree().create_timer(1.6).timeout
+	await get_tree().create_timer(RIDE_TIME - 2.0).timeout
 	if not is_inside_tree():
 		return
 	# Quem por algum motivo ficou fora da cabine (só em teste) vai para a frente do elevador.
@@ -1216,23 +1326,23 @@ func _ride_fx(next_floor: int) -> void:
 	if _cab_sound:
 		_cab_sound.play()
 	# A cabine treme o tempo todo da viagem, com trancos no começo e no fim.
-	for k in range(10):
-		get_tree().create_timer(0.6 + 0.22 * k).timeout.connect(func():
+	for k in range(int(RIDE_TIME / 0.25) - 2):
+		get_tree().create_timer(0.6 + 0.25 * k).timeout.connect(func():
 			var who := local_player()
 			if who and ride_or_tree(): who._shake = maxf(who._shake, 0.45 if k == 0 else 0.18))
 	# A luz da cabine pisca quando o motor pega.
 	if _cab_light:
 		var tw := create_tween()
-		for k in 3:
-			tw.tween_property(_cab_light, "light_energy", 0.15, 0.06).set_delay(0.6 if k == 0 else 0.45)
+		for k in 6:
+			tw.tween_property(_cab_light, "light_energy", 0.15, 0.06).set_delay(0.6 if k == 0 else 1.4)
 			tw.tween_property(_cab_light, "light_energy", 0.7, 0.08)
-	get_tree().create_timer(1.6).timeout.connect(func():
+	get_tree().create_timer(RIDE_TIME * 0.55).timeout.connect(func():
 		if _cab_floor_label: _cab_floor_label.text = str(next_floor + 1))
 	var lines: Array = LORE.RIDE_LINES[mini(next_floor - 1, LORE.RIDE_LINES.size() - 1)]
 	for k in lines.size():
-		get_tree().create_timer(0.5 + 0.8 * k).timeout.connect(func():
+		get_tree().create_timer(1.0 + 2.6 * k).timeout.connect(func():
 			var me := local_player()
-			if me and ride_or_tree(): me.show_message(lines[k], 1.0))
+			if me and ride_or_tree(): me.show_message(lines[k], 2.4))
 
 
 func ride_or_tree() -> bool:
@@ -1266,6 +1376,10 @@ func on_player_caught(peer: int) -> void:
 
 func sync_state_to(peer: int) -> void:
 	_apply_state.rpc_id(peer, floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
+	var states := []
+	for d in _doors:
+		states.append(d.open)
+	_door_states.rpc_id(peer, states)
 
 
 func _finish(result: String) -> void:

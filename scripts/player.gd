@@ -80,6 +80,7 @@ var _aim_closet := -1
 var _aim_note := -1
 var _aim_inspect := ""
 var _aim_button := false
+var _aim_door := -1
 var _last_end := ""
 var notes_seen: Dictionary = {} # bilhete -> capítulo da história (ordem em que EU li)
 var _scratch_told := false
@@ -262,7 +263,9 @@ func _interact() -> void:
 		velocity = Vector3.ZERO
 		_closet = -1
 		return
-	if _aim_button:
+	if _aim_door >= 0:
+		w.request_door.rpc_id(1, _aim_door)
+	elif _aim_button:
 		w.request_ride.rpc_id(1)
 	elif _aim_inspect != "":
 		show_message(_aim_inspect, 5.0)
@@ -479,6 +482,7 @@ func _update_aim() -> void:
 	_aim_note = -1
 	_aim_inspect = ""
 	_aim_button = false
+	_aim_door = -1
 	var key := Settings.bind_text("interact")
 	if is_hidden:
 		if hud:
@@ -496,6 +500,8 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("door_index"):
+		_aim_door = hit.collider.get_meta("door_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("elevator_button"):
 		_aim_button = true
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("inspect"):
@@ -505,7 +511,10 @@ func _update_aim() -> void:
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_button:
+		if _aim_door >= 0:
+			var wd := _world()
+			hud.set_prompt("%s  %s a porta" % [key, "fechar" if wd and wd.is_door_open(_aim_door) else "abrir"])
+		elif _aim_button:
 			hud.set_prompt("%s  apertar o botão do elevador" % key)
 		elif _aim_inspect != "":
 			hud.set_prompt("%s  examinar" % key)

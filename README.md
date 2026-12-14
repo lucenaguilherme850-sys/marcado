@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.8.2): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.8.3): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -25,6 +25,9 @@ Protótipo em blocos cinza (versão 0.8.2): rede, fusíveis, monstro em 3D, arm�
 - Missão do andar completa: as luzes do andar acendem todas e o monstro some até o próximo andar.
 - Janelas de verdade: pelas janelas dá para ver o bairro de noite, com ruas, postes, árvores, carros, casas e prédios com janelas acesas, e neblina. Tudo "sem sombreamento" e em MultiMesh, para pesar pouco (`scripts/exterior.gd`).
 - Atalho de teste: **F9** completa o andar na hora e sobe para o próximo (no último andar, vence). Teste: `tests/skip_test.gd`.
+- Portas de verdade: vão de 1 m com batente, folha inteira que abre e fecha com **E** (com animação e colisão). Algumas começam abertas. O monstro abre as portas no caminho. (Corrigido: o modelo da porta era esticado no eixo errado e virava uma tábua fina no meio do vão.)
+- Bairro mais realista: telhados de duas águas, lojas com porta de aço e marquise, sacadas, ar-condicionado, caixa d’água, antenas, postes de concreto com fios, árvores de copa cheia, asfalto remendado, calçada de lajota, faixas de pedestre, bueiros, lixeiras, hidrantes, orelhão, ponto de ônibus e carros com rodas e faróis.
+- Dentro do prédio: interruptores e tomadas, quadros (alguns tortos), tapetes embaixo das mesas, papéis no chão, teias de aranha nos cantos e cortinas rasgadas nas janelas.
 - Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.
@@ -36,7 +39,7 @@ Protótipo em blocos cinza (versão 0.8.2): rede, fusíveis, monstro em 3D, arm�
 - Pichações nas paredes (8 a 10 por andar) com pistas e arrepios, e um "ding" quando o elevador abre.
 - Paredes de reboco pintado com barra escura, tinta descascando e manchas de umidade; piso de granilite e teto manchado (texturas em `assets/texturas`, feitas por `tools/make_textures.gd`). `tools/screenshot.gd` tira fotos do prédio para conferir.
 - Corrigido: listras pretas que apareciam nas paredes em placas de vídeo mais simples (sombra da lanterna e das lâmpadas).
-- Elevador de verdade: a cabine fica atrás das portas, dá para entrar e andar dentro. O botão e o indicador de andar ficam lá dentro. Ao apertar, as portas fecham, a cabine treme por uns 3 segundos e as portas abrem no andar de cima, sem tela preta e sem teleporte (o andar novo é montado do lado de fora enquanto as portas estão fechadas). Sem energia, as portas só fecham com a cabine vazia.
+- Elevador de verdade: a cabine fica atrás das portas, dá para entrar e andar dentro. O botão e o indicador de andar ficam lá dentro. Ao apertar, as portas fecham, a cabine treme por uns 10 segundos e as portas abrem no andar de cima, sem tela preta e sem teleporte (o andar novo é montado do lado de fora enquanto as portas estão fechadas). Sem energia, as portas só fecham com a cabine vazia.
 - Detalhes do prédio (`scripts/details.gd`, só visual, sem colisão): rodapé e sanca em todas as paredes, vigas no teto com pilastras, canos (dutos de ar no escritório), fiação com caixas de passagem, prumadas nos cantos, janelas tapadas com tábuas e luar nas frestas, quadros de luz e extintores. Tudo em MultiMesh e sem sombra, para pesar pouco.
 - Modo leve automático em placas simples (quando o Godot usa OpenGL): só as 3 lâmpadas mais perto fazem sombra, sem brilho (glow) e sem MSAA. Na Intel HD 5500 o jogo foi de ~9 para ~29 FPS.
 - Dificuldade: nos andares de cima o monstro anda e corre um pouco mais rápido e perde o rastro mais devagar.

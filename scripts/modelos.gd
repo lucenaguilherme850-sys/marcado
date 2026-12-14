@@ -37,7 +37,9 @@ static func criar(nome: String, tamanho: Vector3, girar := 0.0, esticar := false
 	else:
 		var s := minf(minf(tamanho.x / caixa.size.x, tamanho.y / caixa.size.y), tamanho.z / maxf(caixa.size.z, 0.0001))
 		escala = Vector3(s, s, s)
-	modelo.scale = escala
+	# escala nos eixos do suporte (depois de girar): antes, ao esticar um modelo girado, a escala ia
+	# para os eixos errados e a porta ficava fina como uma tábua no meio do vão
+	modelo.basis = Basis.from_scale(escala) * Basis(Vector3.UP, deg_to_rad(girar))
 	var centro := caixa.get_center()
 	modelo.position = Vector3(-centro.x * escala.x, -caixa.position.y * escala.y, -centro.z * escala.z)
 	return suporte

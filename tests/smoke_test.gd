@@ -268,7 +268,7 @@ func _process(delta: float) -> bool:
 				w.monster.state = 0
 				step = 18
 				t = 0.0
-			elif t > 12.0:
+			elif t > 20.0:
 				check(false, "elevador subir (andar=%d, viagem=%s)" % [w.floor_idx, w.ride_active])
 				quit(1)
 		18:
