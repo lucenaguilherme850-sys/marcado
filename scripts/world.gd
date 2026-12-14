@@ -307,7 +307,7 @@ func _build_graffiti() -> void:
 		lbl.name = "Grafite%d" % n
 		lbl.text = texts[n]
 		lbl.font_size = 72
-		lbl.pixel_size = 0.004
+		lbl.pixel_size = 0.003
 		lbl.modulate = Color(0.5, 0.07, 0.05, 0.85)
 		lbl.outline_size = 0
 		var normal: Vector3 = spot.normal
@@ -1069,7 +1069,11 @@ func _build_level() -> void:
 		for c in lobby_cells:
 			if c.x >= 4 and c.y >= 11 and c.y <= 15:
 				spawn_points.append(cell_to_world(c) + Vector3(0, 0.1, 0))
-		spawn_points.sort_custom(func(a, b): return a.x > b.x)
+		# primeiro os do meio, de frente para o portão (antes o primeiro nascia olhando uma parede)
+		spawn_points.sort_custom(func(a, b):
+			var za := absf(a.z - 13.5 * CELL)
+			var zb := absf(b.z - 13.5 * CELL)
+			return a.x > b.x if is_equal_approx(za, zb) else za < zb)
 		_decorate_lobby()
 	else:
 		# Nos outros andares todos chegam pelo elevador.
