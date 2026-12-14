@@ -18,6 +18,7 @@ const ACTIONS := [
 	["interact", "Interagir / esconder", [KEY_E]],
 	["flashlight", "Lanterna", [KEY_F]],
 	["uv_light", "Luz roxa (atordoa o monstro)", [KEY_Q]],
+	["throw", "Jogar garrafa (distrai o monstro)", [KEY_G]],
 ]
 
 const DEFAULTS := {

@@ -10,7 +10,7 @@ extends CharacterBody3D
 ## - Com a energia do andar ligada (missão completa), ele some.
 ## Só o anfitrião roda a inteligência; os outros recebem posição e estado pela rede.
 
-enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER, KILL }
+enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER, KILL, INVESTIGATE }
 
 const WANDER_SPEED := 1.4
 # Andar = 3,0 e correr = 5,6. O monstro começa devagar e acelera aos poucos durante a perseguição.
@@ -52,6 +52,9 @@ var _kill_peer := 0
 var vanished := false
 var _lost_for := 0.0 # quanto tempo faz que não vê o marcado
 var _was_seeing := true
+var _closet_hunt := false # viu o marcado entrar no armário: vai lá abrir
+var _closet_target := Vector3.ZERO
+var _noise_pos := Vector3.ZERO
 
 var visual: Node3D
 var rig: Node3D
@@ -230,6 +233,7 @@ func _physics_process(delta: float) -> void:
 				var t: Node3D = world.get_player(marked_peer)
 				_last_seen = t.global_position if t else position
 				_was_seeing = true
+				_closet_hunt = false
 				_lost_for = 0.0
 		State.CHASE:
 			_tick_chase(delta)
@@ -243,6 +247,8 @@ func _physics_process(delta: float) -> void:
 					_path.clear()
 				else:
 					_enter_wander()
+		State.INVESTIGATE:
+			_tick_investigate(delta)
 		State.KILL:
 			_tick_kill(delta)
 		State.RECOVER:
@@ -298,6 +304,30 @@ func _tick_chase(delta: float) -> void:
 		_start_kill(marked_peer)
 		return
 
+	# Viu a pessoa entrar no armário: vai direto lá e puxa ela para fora (esconder na frente dele não adianta).
+	if hidden and _was_seeing and not _closet_hunt and dist < 10.0:
+		_closet_hunt = true
+		_closet_target = target.global_position
+		var best := INF
+		for cl in world.closets:
+			var dd: float = cl.pos.distance_to(target.global_position)
+			if dd < best:
+				best = dd
+				_closet_target = cl.exit
+		_path = world.path_between(position, _closet_target)
+	if _closet_hunt:
+		if not hidden:
+			_closet_hunt = false
+		else:
+			if Vector2(position.x - _closet_target.x, position.z - _closet_target.z).length() < 1.1:
+				_closet_hunt = false
+				_start_kill(marked_peer)
+				return
+			if _path.is_empty():
+				_path = world.path_between(position, _closet_target)
+			_follow_path(delta, speed)
+			return
+
 	var sees := not hidden and _has_line_of_sight(target)
 	if sees:
 		_no_sight = 0.0
@@ -332,6 +362,7 @@ func _tick_chase(delta: float) -> void:
 
 ## Pegou alguém: segura a pessoa (animação de morte de uns 4 s) e só depois solta.
 func _start_kill(peer: int) -> void:
+	_closet_hunt = false
 	var target: Node3D = world.get_player(peer)
 	_unmark("pego")
 	_kill_peer = peer
@@ -365,7 +396,7 @@ func _tick_kill(delta: float) -> void:
 ## Luz roxa: se alguém mantiver a luz especial em cima dele por um instante, ele fica atordoado.
 ## Devolve true se acabou de atordoar (pula o resto do quadro).
 func _check_uv(delta: float) -> bool:
-	if not state in [State.WANDER, State.CLING, State.ATTACK, State.CHASE, State.RECOVER] or _now < _stun_ready_at:
+	if not state in [State.WANDER, State.CLING, State.ATTACK, State.CHASE, State.RECOVER, State.INVESTIGATE] or _now < _stun_ready_at:
 		_uv_meter = 0.0
 		return false
 	if _uv.is_empty():
@@ -559,3 +590,38 @@ func _update_visual_pose() -> void:
 		rig.rotation.z = 0.0
 		rig.position = Vector3(0, 1.2, 0)
 		cling_glow.light_energy = 0.0
+
+
+# --- Ouvir e investigar (inspirado no The Outlast Trials) ---
+
+## Barulho perto (alguém correndo, porta, garrafa quebrando): ele larga o que estava fazendo
+## e vai ver. Grudado na parede ele só desce se o barulho for bem perto.
+func hear(pos: Vector3, radius: float) -> void:
+	var dist := Vector2(position.x - pos.x, position.z - pos.z).length()
+	if dist > radius:
+		return
+	if state == State.CLING:
+		if dist > radius * 0.6:
+			return
+		_leave_wall()
+	elif not state in [State.WANDER, State.RECOVER, State.INVESTIGATE]:
+		return
+	state = State.INVESTIGATE
+	_noise_pos = pos
+	_path = world.path_between(position, pos)
+	_timer = randf_range(3.0, 5.0) # tempo procurando quando chegar
+
+
+func _tick_investigate(delta: float) -> void:
+	_check_new_mark(true)
+	if state != State.INVESTIGATE:
+		return
+	if not _path.is_empty():
+		_follow_path(delta, 2.7 * _floor_factor(0.06))
+		return
+	# chegou: olha em volta devagar e depois volta a vagar
+	velocity = Vector3.ZERO
+	rotate_y(delta * 1.6 * (1.0 if int(_now) % 4 < 2 else -1.0))
+	_timer -= delta
+	if _timer <= 0.0:
+		_enter_wander()

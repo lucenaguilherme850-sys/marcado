@@ -216,7 +216,7 @@ func animate(state: int, speed: float, delta: float) -> void:
 			_tocar(_ANIM_PARADO, 2.6)
 		elif state == 4 and speed > 0.2:
 			_tocar(_ANIM_CORRER, clampf(speed / 5.0, 0.6, 1.4))
-		elif state in [1, 6] and speed > 0.2:
+		elif state in [1, 6, 8] and speed > 0.2:
 			_tocar(_ANIM_ANDAR, clampf(speed / 1.6, 0.6, 1.6))
 		else:
 			_tocar(_ANIM_PARADO, 0.3 if state == 5 else 1.0)
@@ -281,7 +281,7 @@ func animate(state: int, speed: float, delta: float) -> void:
 			head = Vector3(0.6, 0, 0)
 			eye_energy = 0.5
 			shake = 0.05
-	if not moving and state in [1, 4, 6]:
+	if not moving and state in [1, 4, 6, 8]:
 		sh_x = [0.1, 0.1]
 		hip_x = [0.0, 0.0]
 		knee_x = [0.0, 0.0]

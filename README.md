@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.8.3): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.8.4): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -28,6 +28,7 @@ Protótipo em blocos cinza (versão 0.8.3): rede, fusíveis, monstro em 3D, arm�
 - Portas de verdade: vão de 1 m com batente, folha inteira que abre e fecha com **E** (com animação e colisão). Algumas começam abertas. O monstro abre as portas no caminho. (Corrigido: o modelo da porta era esticado no eixo errado e virava uma tábua fina no meio do vão.)
 - Bairro mais realista: telhados de duas águas, lojas com porta de aço e marquise, sacadas, ar-condicionado, caixa d’água, antenas, postes de concreto com fios, árvores de copa cheia, asfalto remendado, calçada de lajota, faixas de pedestre, bueiros, lixeiras, hidrantes, orelhão, ponto de ônibus e carros com rodas e faróis.
 - Dentro do prédio: interruptores e tomadas, quadros (alguns tortos), tapetes embaixo das mesas, papéis no chão, teias de aranha nos cantos e cortinas rasgadas nas janelas.
+- Ideias do The Outlast Trials: frestas na parede (passa de lado) e buracos (passa agachado) com **E**, que só os jogadores usam (o monstro dá a volta); barulho atrai o monstro (correr, porta, garrafa); **G** joga uma garrafa que quebra e o manda investigar; ele investiga barulhos e, se te VIR entrar no armário, abre e te puxa. Teste: `tests/outlast_test.gd`.
 - Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.

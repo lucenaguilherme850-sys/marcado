@@ -312,7 +312,9 @@ func _open_howto() -> void:
 		"  - Corra (%s) e esconda-se num armário (%s).",
 		"  - Passe a marca: leve o monstro até um amigo. Se o amigo olhar para ele de perto, a marca passa para o amigo.",
 		"  - Luz roxa (%s ou botão direito): aponte para ele e ele fica atordoado alguns segundos. A barra roxa mostra a carga.",
-		"  - Ele só persegue enquanto te vê: suma da vista dele e ele desiste.",
+		"  - Ele só persegue enquanto te vê: suma da vista dele e ele desiste. Mas se ele te VIR entrar no armário, ele abre.",
+		"  - Frestas e buracos nas paredes (%s): você passa de lado ou agachado, e ele tem de dar a volta.",
+		"  - Barulho atrai o monstro: correr, abrir porta. Jogue uma garrafa (%s) para mandar ele para outro lugar.",
 		"",
 		"Quando vocês acham todos os itens do andar, as luzes acendem e o monstro some.",
 		"",
@@ -320,7 +322,7 @@ func _open_howto() -> void:
 		"BILHETES e pichações nas paredes (%s para ler) contam a história do prédio.",
 		"",
 		"Andar: %s | Agachar: %s | Correr: %s | Lanterna: %s | Interagir: %s",
-	]) % [Settings.bind_text("sprint"), Settings.bind_text("interact"), Settings.bind_text("uv_light"), Settings.bind_text("interact"),
+	]) % [Settings.bind_text("sprint"), Settings.bind_text("interact"), Settings.bind_text("uv_light"), Settings.bind_text("interact"), Settings.bind_text("throw"), Settings.bind_text("interact"),
 		Settings.bind_text("move_forward") + Settings.bind_text("move_left") + Settings.bind_text("move_back") + Settings.bind_text("move_right"),
 		Settings.bind_text("crouch"), Settings.bind_text("sprint"), Settings.bind_text("flashlight"), Settings.bind_text("interact")]
 	box.add_child(text)

@@ -48,7 +48,9 @@ var _warn_cd := 0.0
 var _elev_button_mat: StandardMaterial3D
 var _ready_told := false
 var _elevator_floor_label: Label3D
-var _doors: Array = [] # portas que balançam: {hinge, base, amount, near, cd, pos}
+var _doors: Array = [] # portas: {hinge, closed, opened, open, pos}
+var gaps: Array = [] # frestas e buracos na parede: {pos, a, b, kind}
+var _bottle_noise_cd := 0.0
 var _elev_panels: Array[Node3D] = []
 var _elev_open := false
 var _elev_center_z := 0.0
@@ -156,6 +158,7 @@ func _load_floor(i: int) -> void:
 	_lights.clear()
 	note_nodes.clear()
 	_doors.clear()
+	gaps.clear()
 	scratch_closets.clear()
 	astar = AStarGrid2D.new()
 	_door_counter = 0
@@ -546,6 +549,7 @@ func request_door(i: int) -> void:
 	if d.open and _someone_near_door(d.pos, 0.85):
 		return # não fecha em cima de ninguém
 	_set_door.rpc(i, not d.open)
+	make_noise(d.pos, 9.0) # porta abrindo ou fechando faz barulho
 
 
 func _someone_near_door(pos: Vector3, dist: float) -> bool:
@@ -911,6 +915,8 @@ func _build_level() -> void:
 				"D":
 					_box(p + Vector3(0, WALL_H - 0.35, 0), Vector3(CELL, 0.7, CELL), _mat_wall)
 					_decorate_door(c, p)
+				"Z", "B":
+					_make_gap(c, p, tile(c))
 				"T":
 					_make_stairs(c, p)
 				"G":
@@ -1788,3 +1794,117 @@ func debug_skip_floor() -> void:
 	else:
 		_announce.rpc("F9: pulando para o próximo andar...")
 		_begin_ride()
+
+
+# --- Frestas e buracos na parede (inspirado no The Outlast Trials) ---
+
+## Parede quebrada que só os jogadores atravessam (o monstro tem de dar a volta).
+## "Z": fresta estreita, passa de lado. "B": buraco embaixo, passa agachado.
+func _make_gap(c: Vector2i, p: Vector3, kind: String) -> void:
+	var d := Vector2i(1, 0) if _walkable_char(tile(c + Vector2i(1, 0))) and _walkable_char(tile(c - Vector2i(1, 0))) else Vector2i(0, 1)
+	var dir := Vector3(d.x, 0, d.y)
+	var perp := Vector3(-dir.z, 0, dir.x)
+	var thick := Vector3(absf(dir.x), 0, absf(dir.z)) * CELL
+	var across := Vector3(absf(perp.x), 0, absf(perp.z))
+	# colisão do quadrado inteiro: ninguém passa andando, só pela ação de atravessar
+	var body := StaticBody3D.new()
+	body.position = p + Vector3(0, WALL_H / 2.0, 0)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = thick + across * CELL + Vector3(0, WALL_H, 0)
+	cs.shape = bs
+	body.add_child(cs)
+	level.add_child(body)
+	var r := RandomNumberGenerator.new()
+	r.seed = c.x * 131 + c.y * 17
+	if kind == "Z":
+		var slit := 0.34
+		var hw := (CELL - slit) / 2.0
+		for s in [-1.0, 1.0]:
+			_deco(level, p + perp * s * (slit / 2.0 + hw / 2.0) + Vector3(0, 1.05, 0), thick + across * hw + Vector3(0, 2.1, 0), _mat_wall)
+		_deco(level, p + Vector3(0, (2.1 + WALL_H) / 2.0, 0), thick + across * CELL + Vector3(0, WALL_H - 2.1, 0), _mat_wall)
+		# tijolos aparecendo nas bordas quebradas
+		for k in 10:
+			var s := -1.0 if k % 2 == 0 else 1.0
+			var bp: Vector3 = p + perp * s * (slit / 2.0 + r.randf_range(0.0, 0.08)) + Vector3(0, r.randf_range(0.2, 2.0), 0) + dir * r.randf_range(-0.6, 0.6)
+			_deco(level, bp, thick * 0.0 + Vector3(0.18, 0.08, 0.18), _mat_brick)
+	else:
+		var hole := 0.95
+		var hh := 0.95
+		var hw := (CELL - hole) / 2.0
+		for s in [-1.0, 1.0]:
+			_deco(level, p + perp * s * (hole / 2.0 + hw / 2.0) + Vector3(0, hh / 2.0, 0), thick + across * hw + Vector3(0, hh, 0), _mat_wall)
+		_deco(level, p + Vector3(0, (hh + WALL_H) / 2.0, 0), thick + across * CELL + Vector3(0, WALL_H - hh, 0), _mat_wall)
+		for k in 10:
+			var bp := p + perp * r.randf_range(-hole / 2.0, hole / 2.0) + Vector3(0, hh + r.randf_range(-0.04, 0.06), 0) + dir * r.randf_range(-0.6, 0.6)
+			_deco(level, bp, Vector3(0.2, 0.08, 0.18), _mat_brick)
+	# entulho no chão dos dois lados
+	for s in [-1.0, 1.0]:
+		for k in 5:
+			var rp: Vector3 = p + dir * s * r.randf_range(0.8, 1.2) + perp * r.randf_range(-0.5, 0.5) + Vector3(0, 0.04, 0)
+			var chunk := _deco(level, rp, Vector3(r.randf_range(0.08, 0.22), r.randf_range(0.04, 0.1), r.randf_range(0.08, 0.2)), _mat_brick if k % 2 == 0 else _mat_wall)
+			chunk.rotation.y = r.randf() * TAU
+	var idx := gaps.size()
+	var area := Area3D.new()
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.set_meta("gap_index", idx)
+	area.position = p + Vector3(0, 1.0, 0)
+	var acs := CollisionShape3D.new()
+	var abs_ := BoxShape3D.new()
+	abs_.size = thick + Vector3(absf(dir.x), 0, absf(dir.z)) * 0.3 + across * 0.9 + Vector3(0, 1.8, 0)
+	acs.shape = abs_
+	area.add_child(acs)
+	level.add_child(area)
+	gaps.append({"pos": p, "a": cell_to_world(c - d), "b": cell_to_world(c + d), "kind": kind})
+
+
+# --- Barulho (o monstro ouve e vai ver) ---
+
+## Algo fez barulho: o anfitrião avisa o monstro (correr, porta, garrafa quebrando...).
+func make_noise(pos: Vector3, radius: float) -> void:
+	if _is_host() and monster and round_running and ended == "":
+		monster.hear(pos, radius)
+
+
+@rpc("any_peer", "call_local", "unreliable")
+func report_noise(pos: Vector3, radius: float) -> void:
+	if not _is_host():
+		return
+	make_noise(pos, minf(radius, 12.0))
+
+
+## Garrafa arremessada: todos veem ela voar e ouvem quebrar; o monstro vai até lá.
+@rpc("any_peer", "call_local", "reliable")
+func throw_bottle(from: Vector3, to: Vector3) -> void:
+	var b := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.025
+	cm.bottom_radius = 0.04
+	cm.height = 0.24
+	cm.radial_segments = 6
+	b.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.12, 0.3, 0.12, 0.8)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.2
+	b.material_override = m
+	b.position = from
+	add_child(b)
+	var dur := clampf(from.distance_to(to) / 14.0, 0.25, 0.9)
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		b.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * (0.4 + dur), 0)
+		b.rotation.x = t * 12.0, 0.0, 1.0, dur)
+	tw.tween_callback(func():
+		var a := AudioStreamPlayer3D.new()
+		a.stream = SFX.get_sound("vidro")
+		a.bus = "Mundo"
+		a.unit_size = 6.0
+		a.max_distance = 45.0
+		a.position = to
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
+		b.queue_free()
+		make_noise(to, 18.0))

@@ -300,6 +300,44 @@ static func ding() -> AudioStreamWAV:
 	return _to_wav(data, false)
 
 
+static func vidro() -> AudioStreamWAV:
+	# Garrafa quebrando: estalo forte e cacos tilintando (vários tons agudos curtos).
+	var dur := 1.1
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	var pings := []
+	for k in 14:
+		pings.append([r.randf_range(0.0, 0.7), r.randf_range(2500.0, 6500.0), r.randf_range(0.15, 0.4)])
+	for i in n:
+		var t := float(i) / RATE
+		var v := r.randf_range(-1.0, 1.0) * exp(-t * 30.0) * 0.9 # estalo
+		for p in pings:
+			var dt: float = t - p[0]
+			if dt > 0.0:
+				v += sin(dt * TAU * p[1]) * exp(-dt * 25.0) * p[2]
+		data[i] = v * 0.6
+	return _to_wav(data, false)
+
+
+static func raspar() -> AudioStreamWAV:
+	# Corpo se espremendo numa fresta: roupa raspando no reboco.
+	var dur := 1.4
+	var n := int(RATE * dur)
+	var data := PackedFloat32Array()
+	data.resize(n)
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, r.randf_range(-1.0, 1.0), 0.12)
+		data[i] = lp * (0.5 + 0.5 * sin(t * TAU * 2.2)) * sin(PI * t / dur) * 0.8
+	return _to_wav(data, false)
+
+
 static func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

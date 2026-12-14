@@ -12,6 +12,7 @@ extends SceneTree
 ##   # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador  T escada lacrada
 ##   L lâmpada  F caixa (pode ter fusível)  H armário (esconderijo)
 ##   s sofá  b cama  m mesa (com cadeiras)  e estante  c caixas  g geladeira  P móvel qualquer
+##   Z fresta na parede (passa de lado)  B buraco na parede (passa agachado)
 ## Os móveis ficam encostados na parede mais próxima, virados para dentro do cômodo.
 
 const W := 46
@@ -182,6 +183,7 @@ func _floor1() -> String:
 	# lâmpadas dos corredores
 	_lights([Vector2i(12, 6), Vector2i(20, 7), Vector2i(28, 6), Vector2i(36, 7), Vector2i(12, 20), Vector2i(20, 19),
 		Vector2i(28, 20), Vector2i(36, 19), Vector2i(8, 9), Vector2i(9, 16), Vector2i(26, 13), Vector2i(42, 9), Vector2i(42, 17)])
+	_add_gaps(5)
 	return _text()
 
 
@@ -228,6 +230,7 @@ func _floor2() -> String:
 	_furnish(34, 22, 44, 25, "ccHceFc")
 	_lights([Vector2i(8, 6), Vector2i(20, 7), Vector2i(30, 6), Vector2i(38, 7), Vector2i(8, 20), Vector2i(22, 19),
 		Vector2i(32, 20), Vector2i(2, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	_add_gaps(5)
 	return _text()
 
 
@@ -266,6 +269,7 @@ func _floor3() -> String:
 	_furnish(17, 15, 22, 25, "ggFcHm")
 	_lights([Vector2i(5, 12), Vector2i(14, 13), Vector2i(21, 12), Vector2i(30, 6), Vector2i(38, 7), Vector2i(30, 20),
 		Vector2i(38, 19), Vector2i(24, 13), Vector2i(43, 9), Vector2i(43, 17)])
+	_add_gaps(5)
 	return _text()
 
 
@@ -321,6 +325,7 @@ func _template() -> String:
 ## Legenda: # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador
 ##          F caixa de fusível  H armário  L lâmpada  T escada lacrada com tijolos
 ##          s sofá  b cama  m mesa  e estante  c caixas  g geladeira  P móvel qualquer
+##          Z fresta (passa de lado)  B buraco (passa agachado)
 
 const FLOORS := [
 	{
@@ -349,3 +354,56 @@ const FLOORS := [
 	},
 ]
 '''
+
+
+# --- Frestas e buracos na parede (atalhos que só os jogadores usam) ---
+
+## Escolhe paredes finas entre dois chãos que, a pé, ficam longe um do outro: vira uma fresta
+## ("Z", passa de lado) ou um buraco embaixo ("B", passa agachado). O monstro não passa por elas.
+func _add_gaps(count: int) -> void:
+	var cands := []
+	for y in range(2, H - 2):
+		for x in range(2, W - 3):
+			if g[y][x] != "#":
+				continue
+			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var a: Vector2i = Vector2i(x, y) + d
+				var b: Vector2i = Vector2i(x, y) - d
+				var p: Vector2i = Vector2i(d.y, d.x)
+				if not (_at(a.x, a.y) in ".L" and _at(b.x, b.y) in ".L"):
+					continue
+				if _at(x + p.x, y + p.y) != "#" or _at(x - p.x, y - p.y) != "#":
+					continue
+				var dist: int = _walk_dist(a, b)
+				if dist > 9:
+					cands.append([dist, Vector2i(x, y)])
+	cands.sort_custom(func(u, v): return u[0] > v[0])
+	var picked: Array[Vector2i] = []
+	for cd in cands:
+		if picked.size() >= count:
+			break
+		var c: Vector2i = cd[1]
+		var ok := true
+		for q in picked:
+			if absi(q.x - c.x) + absi(q.y - c.y) < 9:
+				ok = false
+		if ok:
+			picked.append(c)
+	for i in picked.size():
+		g[picked[i].y][picked[i].x] = "Z" if i % 2 == 0 else "B"
+
+
+func _walk_dist(a: Vector2i, b: Vector2i) -> int:
+	var dist := {a: 0}
+	var q: Array[Vector2i] = [a]
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		if c == b:
+			return dist[c]
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if dist.has(n) or not _at(n.x, n.y) in WALKABLE:
+				continue
+			dist[n] = dist[c] + 1
+			q.append(n)
+	return 999

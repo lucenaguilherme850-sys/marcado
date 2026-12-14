@@ -81,6 +81,10 @@ var _aim_note := -1
 var _aim_inspect := ""
 var _aim_button := false
 var _aim_door := -1
+var _aim_gap := -1
+var _traversing := false # passando por uma fresta ou buraco
+var _bottle_cd := 0.0
+var _noise_cd := 0.0
 var _last_end := ""
 var notes_seen: Dictionary = {} # bilhete -> capítulo da história (ordem em que EU li)
 var _scratch_told := false
@@ -228,6 +232,8 @@ func _input(event: InputEvent) -> void:
 			wf.debug_skip_floor.rpc_id(1) # atalho de teste: pula para o próximo andar
 	elif event.is_action_pressed("uv_light") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 		_toggle_uv()
+	elif event.is_action_pressed("throw"):
+		_throw_bottle()
 	elif event.is_action_pressed("flashlight"):
 		flashlight_on = not flashlight_on
 	elif event.is_action_pressed("crouch") and Settings.get_value("crouch_toggle"):
@@ -263,7 +269,9 @@ func _interact() -> void:
 		velocity = Vector3.ZERO
 		_closet = -1
 		return
-	if _aim_door >= 0:
+	if _aim_gap >= 0:
+		_traverse_gap(w, _aim_gap)
+	elif _aim_door >= 0:
 		w.request_door.rpc_id(1, _aim_door)
 	elif _aim_button:
 		w.request_ride.rpc_id(1)
@@ -308,7 +316,9 @@ func _physics_process(delta: float) -> void:
 
 func _local_movement(delta: float) -> void:
 	_update_uv(delta)
-	if dying:
+	_bottle_cd -= delta
+	_noise_cd -= delta
+	if dying or _traversing:
 		velocity = Vector3.ZERO
 		return
 	if preload("res://scripts/cutscene.gd").active:
@@ -483,6 +493,7 @@ func _update_aim() -> void:
 	_aim_inspect = ""
 	_aim_button = false
 	_aim_door = -1
+	_aim_gap = -1
 	var key := Settings.bind_text("interact")
 	if is_hidden:
 		if hud:
@@ -500,6 +511,8 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("gap_index"):
+		_aim_gap = hit.collider.get_meta("gap_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("door_index"):
 		_aim_door = hit.collider.get_meta("door_index")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("elevator_button"):
@@ -511,7 +524,11 @@ func _update_aim() -> void:
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_door >= 0:
+		if _aim_gap >= 0:
+			var wg := _world()
+			var squeeze: bool = wg != null and wg.gaps[_aim_gap].kind == "Z"
+			hud.set_prompt("%s  %s" % [key, "passar pela fresta (de lado)" if squeeze else "passar pelo buraco (agachado)"])
+		elif _aim_door >= 0:
 			var wd := _world()
 			hud.set_prompt("%s  %s a porta" % [key, "fechar" if wd and wd.is_door_open(_aim_door) else "abrir"])
 		elif _aim_button:
@@ -632,7 +649,7 @@ func _apply_visual_state(delta: float) -> void:
 	# Luz roxa: cor e força diferentes, para todo mundo ver quem está usando.
 	flashlight.light_color = UV_COLOR if uv_on else Color(1.0, 0.93, 0.78)
 	flashlight.light_energy = 6.0 if uv_on else 4.0
-	body_shape.disabled = is_hidden
+	body_shape.disabled = is_hidden or _traversing
 	if not is_multiplayer_authority():
 		person.visible = not is_hidden
 		name_tag.visible = not is_hidden
@@ -656,6 +673,12 @@ func _apply_visual_state(delta: float) -> void:
 		step_audio.volume_db = -14.0 if crouch_amount > 0.5 else (-2.0 if is_sprinting else -7.0)
 		step_audio.pitch_scale = randf_range(0.85, 1.15)
 		step_audio.play()
+		# correr faz barulho: o monstro ouve de longe (andando ou agachado, não)
+		if is_multiplayer_authority() and is_sprinting and _noise_cd <= 0.0:
+			_noise_cd = 0.6
+			var wn := _world()
+			if wn:
+				wn.report_noise.rpc_id(1, global_position, 11.0)
 
 	# Marca: nome vermelho para os outros, coração e borda vermelha para o marcado.
 	var w := _world()
@@ -755,6 +778,14 @@ func _update_uv(delta: float) -> void:
 func play_death(monster_pos: Vector3, secs: float) -> void:
 	if dying:
 		return
+	if is_multiplayer_authority() and is_hidden:
+		# puxado de dentro do armário
+		var wc := _world()
+		is_hidden = false
+		if wc and _closet >= 0:
+			global_position = wc.closets[_closet].exit
+		_closet = -1
+	_traversing = false
 	dying = true
 	uv_on = false
 	velocity = Vector3.ZERO
@@ -812,3 +843,78 @@ func _end_death() -> void:
 	else:
 		person.visible = not is_hidden
 		name_tag.visible = not is_hidden
+
+
+# --- Frestas, buracos e garrafas (inspirado no The Outlast Trials) ---
+
+## Atravessa uma fresta (de lado, espremido) ou um buraco (agachado). Leva uns 2 segundos e
+## não dá para fazer mais nada no meio; o monstro não consegue passar atrás.
+func _traverse_gap(w: Node, i: int) -> void:
+	if _traversing or dying or i < 0 or i >= w.gaps.size():
+		return
+	var g: Dictionary = w.gaps[i]
+	var from: Vector3 = g.a
+	var to: Vector3 = g.b
+	if global_position.distance_to(g.b) < global_position.distance_to(g.a):
+		from = g.b
+		to = g.a
+	var squeeze: bool = g.kind == "Z"
+	_traversing = true
+	uv_on = false
+	velocity = Vector3.ZERO
+	var mid: Vector3 = g.pos
+	var dir := (to - from).normalized()
+	look_at(global_position + dir, Vector3.UP)
+	head_pitch = 0.0
+	var a := AudioStreamPlayer3D.new()
+	a.stream = SFX.get_sound("raspar")
+	a.bus = "Mundo"
+	a.unit_size = 3.0
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+	if w.has_method("report_noise"):
+		w.report_noise.rpc_id(1, mid, 4.0)
+	var y := global_position.y
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", Vector3(from.x, y, from.z), 0.25)
+	if squeeze:
+		# vira de lado e vai se espremendo, com a câmera inclinada
+		tw.parallel().tween_property(camera, "rotation:z", 0.35, 0.3)
+		tw.tween_property(self, "global_position", Vector3(mid.x, y, mid.z), 0.9).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func(): _shake = maxf(_shake, 0.15))
+		tw.tween_property(self, "global_position", Vector3(to.x, y, to.z), 0.9).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(camera, "rotation:z", 0.0, 0.9)
+	else:
+		# abaixa até o chão e passa engatinhando
+		crouch_amount = 1.0
+		tw.tween_property(self, "global_position", Vector3(mid.x, y, mid.z), 1.0)
+		tw.tween_property(self, "global_position", Vector3(to.x, y, to.z), 1.0)
+	tw.tween_callback(func():
+		_traversing = false
+		velocity = Vector3.ZERO)
+
+
+## Joga uma garrafa onde está mirando: ela quebra e o monstro vai ver o barulho.
+func _throw_bottle() -> void:
+	var w := _world()
+	if w == null or dying or is_hidden or _traversing:
+		return
+	if _bottle_cd > 0.0:
+		show_message("Procurando outra garrafa... (%d s)" % ceili(_bottle_cd), 1.2)
+		return
+	_bottle_cd = 10.0
+	var from := camera.global_position + (-camera.global_basis.z) * 0.4 + Vector3(0, -0.1, 0)
+	var to := camera.global_position + (-camera.global_basis.z) * 16.0
+	var q := PhysicsRayQueryParameters3D.create(camera.global_position, to)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		to = hit.position + hit.normal * 0.1
+	# cai no chão embaixo de onde bateu
+	var down := PhysicsRayQueryParameters3D.create(to, to + Vector3(0, -4, 0))
+	down.exclude = [get_rid()]
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(down)
+	if not floor_hit.is_empty():
+		to = floor_hit.position + Vector3(0, 0.05, 0)
+	w.throw_bottle.rpc(from, to)
