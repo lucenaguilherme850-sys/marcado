@@ -90,3 +90,4 @@ Cada instância imprime uma linha `[TESTE]` com quantos jogadores viu e se a par
 - `scripts/world.gd`: mapa em blocos cinza, luzes e spawn dos jogadores.
 - `scripts/player.gd`: movimento, lanterna, agachar, estamina e balanço de câmera.
 - `scripts/hud.gd`: fusíveis, mira e estamina.
+- Pé-direito de 2,7 m (era 3,0). Algumas geladeiras viraram cozinha (pia e fogão, letra `f`) e, no 1º andar, algumas estantes viraram banheiro (vaso e pia, letra `w`).

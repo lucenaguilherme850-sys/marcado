@@ -12,6 +12,7 @@ extends SceneTree
 ##   # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador  T escada lacrada
 ##   L lâmpada  F caixa (pode ter fusível)  H armário (esconderijo)
 ##   s sofá  b cama  m mesa (com cadeiras)  e estante  c caixas  g geladeira  P móvel qualquer
+##   f cozinha (pia e fogão)  w banheiro (vaso e pia)
 ##   Z fresta na parede (passa de lado)  B buraco na parede (passa agachado)  K cama elétrica
 ## Os móveis ficam encostados na parede mais próxima, virados para dentro do cômodo.
 
@@ -25,6 +26,8 @@ var g: Array = []
 func _initialize() -> void:
 	var maps := [_floor1(), _floor2(), _floor3()]
 	var starts := [Vector2i(40, 7), Vector2i(2, 2), Vector2i(3, 3)]
+	for i in 3:
+		maps[i] = _kitchens_baths(maps[i], i)
 	var ok := true
 	for i in 3:
 		ok = _check(i, maps[i], starts[i]) and ok
@@ -37,6 +40,28 @@ func _initialize() -> void:
 	out.close()
 	print("scripts/floors.gd escrito")
 	quit(0)
+
+
+## Troca algumas geladeiras (g) por cozinha com pia e fogão (f) e, no 1º andar, algumas
+## estantes (e) por banheiro com vaso e pia (w). Regra fixa, então o mapa sai sempre igual.
+func _kitchens_baths(text: String, fi: int) -> String:
+	var rows := text.split("\n")
+	var gi := 0
+	var ei := 0
+	for y in rows.size():
+		var r: String = rows[y]
+		for x in r.length():
+			var ch := r[x]
+			if ch == "g":
+				if gi % 2 == 0:
+					r = r.substr(0, x) + "f" + r.substr(x + 1)
+				gi += 1
+			elif ch == "e" and fi == 0:
+				if ei % 3 == 0:
+					r = r.substr(0, x) + "w" + r.substr(x + 1)
+				ei += 1
+		rows[y] = r
+	return "\n".join(rows)
 
 
 # --- Ferramentas de desenho ---
