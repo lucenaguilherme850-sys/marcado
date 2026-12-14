@@ -1,5 +1,5 @@
 extends SceneTree
-## Confere os 3 andares: tudo que o jogador precisa alcançar (fusíveis, armários, bilhetes, elevador) tem caminho,
+## Confere os 6 andares: tudo que o jogador precisa alcançar (fusíveis, armários, bilhetes, elevador) tem caminho,
 ## o monstro tem onde nascer, e cada andar tem escada lacrada, portas, bilhetes e lâmpadas.
 var ok := true
 
@@ -32,7 +32,7 @@ func _run() -> void:
 		check(w.note_nodes.size() == data.notes, tag + "%d bilhetes" % data.notes)
 		check(w.spawn_points.size() >= 6, tag + "6 lugares para chegar")
 		check(w._exit_cells.size() == 6 and not w._elev_panels.is_empty(), tag + "área e portas do elevador")
-		check(w._doors.size() >= [12, 8, 0][i], tag + "portas que balançam (%d)" % w._doors.size())
+		check(w._doors.size() >= [12, 8, 0, 0, 12, 8][i], tag + "portas que balançam (%d)" % w._doors.size())
 		check(w._lights.size() >= 6, tag + "lâmpadas (%d)" % w._lights.size())
 		check(w.cling_spots.size() >= 20, tag + "paredes para o monstro grudar (%d)" % w.cling_spots.size())
 		var graffiti: int = w.level.find_children("Grafite*", "Label3D", true, false).size()

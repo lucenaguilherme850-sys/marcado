@@ -146,7 +146,7 @@ func _on_players_changed() -> void:
 	var names := ", ".join(Net.players.values().map(func(v): return str(v)))
 	var text := "Jogadores %d/%d (mínimo %d): %s" % [Net.player_count(), Net.MAX_PLAYERS, Net.MIN_PLAYERS, names]
 	if match_started:
-		text += "\nPartida em andamento. Encontrem os 5 fusíveis."
+		text += "\nPartida em andamento. Cumpram a tarefa de cada andar."
 	elif Net.is_host():
 		if Net.can_start_match():
 			text += "\nAperte ENTER para começar."
@@ -444,7 +444,7 @@ func _open_howto() -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	text.add_theme_font_size_override("font_size", 18)
 	text.text = "\n".join([
-		"OBJETIVO: vocês são eletricistas. Achem os itens amarelos (fusíveis) nas caixas de cada andar, levem TODOS ao elevador e subam até o último andar para escapar.",
+		"OBJETIVO: vocês são eletricistas. São 6 andares. Nos três primeiros, achem os itens amarelos nas caixas; nos três últimos, cumpram a tarefa em equipe (segurando E nas estações). Entrem TODOS no elevador e subam até o último andar para escapar.",
 		"",
 		"O MONSTRO: ele fica grudado nas paredes. Se você OLHAR para ele, ele marca você e corre atrás só de você.",
 		"",

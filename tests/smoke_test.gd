@@ -31,6 +31,7 @@ func face(target: Vector3) -> void:
 
 
 var total := 0.0
+var aim_until := 0.0
 
 
 func _process(delta: float) -> bool:
@@ -102,13 +103,17 @@ func _process(delta: float) -> bool:
 					p.global_position = w.cell_to_world(fc + d) + Vector3(0, 0.1, 0)
 					break
 			face(f.global_position)
+			aim_until = total + 3.0 # prazo próprio: os passos anteriores levam um tempo variável
 			step = 5
 		5:
+			face(w.fuse_nodes[0].global_position) # reaponta até a câmera assentar
 			if p._aim_fuse == 0:
 				w.request_fuse.rpc_id(1, 0)
 				step = 6
-			elif t > 90.0:
-				check(false, "mira no fusível")
+			elif total > aim_until:
+				var q := PhysicsRayQueryParameters3D.create(p.camera.global_position, p.camera.global_position - p.camera.global_basis.z * 2.5); q.collide_with_areas = true; q.collision_mask = 5; q.exclude = [p.get_rid()]
+				var h: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(q)
+				check(false, "mira no fusível cam=%s f=%s hit=%s %s at=%s vis=%s ended=%s aim=%d note=%d insp=%s" % [p.camera.global_position, w.fuse_nodes[0].global_position, h.get("collider"), h.collider.get_meta_list() if h else [], h.get("position"), w.fuse_nodes[0].visible, w.ended, p._aim_fuse, p._aim_note, p._aim_inspect])
 				quit(1)
 		6:
 			if w.fuses_taken.count(true) == 1:
@@ -184,6 +189,7 @@ func _process(delta: float) -> bool:
 			p.global_position = cl.exit
 			p._aim_closet = 0
 			p._aim_fuse = -1
+			p._aim_door = -1 # sobra do quadro anterior (paredes finas deixam portas à vista)
 			p._interact()
 			check(p.is_hidden, "jogador entrou no armário")
 			m.position = cl.exit + Vector3(0.6, 0, 0)
@@ -209,6 +215,7 @@ func _process(delta: float) -> bool:
 			p.global_position = w.note_nodes[3].global_position
 			p._aim_closet = -1
 			p._aim_fuse = -1
+			p._aim_door = -1 # sobra do quadro anterior (paredes finas deixam portas à vista)
 			p._aim_note = 3
 			p._interact()
 			check(p.hud.note_open() and p.notes_seen[3] == 0, "ler o 1º bilhete abre o capítulo 1")
@@ -260,8 +267,8 @@ func _process(delta: float) -> bool:
 				check(w.fuse_count == 4 and w.fuses_taken.count(true) == 0, "2º andar tem 4 disjuntores novos")
 				check(w.world_to_cell(p.global_position) in w._exit_cells and w._elev_open, "jogador continua na cabine e as portas abriram no 2º andar")
 				check(w.round_running and w.monster.state == 1, "monstro solto no 2º andar")
-				w._load_floor(2)
-				w.fuses_taken = [true, true, true]
+				w._load_floor(5) # último andar
+				w.fuses_taken = [true, true]
 				w.ended = ""
 				w.round_running = true
 				w.monster.marked_peer = 0

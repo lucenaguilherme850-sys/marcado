@@ -10,7 +10,10 @@ const INTRO := "Só mais um serviço de eletricista: ligar a energia e consertar
 const FLOOR_INTRO := [
 	INTRO,
 	"2º ANDAR. O elevador subiu e parou. Aqui o quadro de força está desligado: achem os 4 disjuntores.",
-	"ÚLTIMO ANDAR. Atrás do elevador há uma parede nova, mais clara que as outras. Achem os 3 fusíveis-mestres.",
+	"3º ANDAR. Atrás do elevador há uma parede nova, mais clara que as outras. Achem os 3 fusíveis-mestres.",
+	"CASA DE BOMBAS. A água precisa subir. Um lê o manômetro, um bombeia, um purga e alguém vigia o corredor.",
+	"ESCADA LACRADA. Um segura o pé de cabra e dois marretam alternados. Cada batida ele ouve.",
+	"SALA DE RELÉS. Cada um num painel. O código está no quadro de avisos. Liguem os quatro juntos.",
 ]
 
 const NOTES := [
@@ -34,6 +37,9 @@ const GRAFFITI := [
 	["ELE SÓ QUER SER VISTO", "NÃO BATA DE VOLTA", "000", "OTÁVIO ESTÁ AQUI", "O ELEVADOR SÓ SOBE", "1979", "CELINA MENTE", "5 FUSÍVEIS, 5 MORADORES"],
 	["ELE JÁ SUBIU", "DEIXE A PORTA ABERTA", "ELE CONTA OS ELETRICISTAS", "FALTA UM", "NINGUÉM DESCE", "A SÍNDICA ESTAVA AQUI", "BATEU TRÊS VEZES", "SÓ O ELEVADOR SOBE"],
 	["OTÁVIO", "A PAREDE NOVA É A MAIS VELHA", "ELE NÃO ESTÁ PRESO", "É O ÚLTIMO ANDAR", "A MARCA PASSA", "ELE QUER SER VISTO", "NÃO FOI ACIDENTE", "ATRÁS DO ELEVADOR", "CELINA PRECISA DE VOCÊS", "QUEM OLHA FICA"],
+	["A ÁGUA LEMBRA", "NÃO ABRA A CAIXA", "ELE BEBE DAQUI", "OLHE O PONTEIRO", "NINGUÉM SOZINHO", "SUBIU PELO CANO"],
+	["BATA UM DE CADA VEZ", "EU AINDA ESTAVA AQUI", "NÃO SOLTE", "ATRÁS DOS TIJOLOS", "OTÁVIO OUVIU", "SÓ MAIS UM"],
+	["QUATRO OU NADA", "ALGUÉM SEMPRE LÊ", "O TELEFONE É DELE", "LIGUEM JUNTOS", "CELINA ESPERA", "A ÚLTIMA CHAMADA"],
 ]
 
 const ALL_READ := "Você leu tudo. Agora você sabe o que ele quer: ser visto."
@@ -44,6 +50,9 @@ const STAIR_TEXTS := [
 	"Escada lacrada com tijolos. Alguém escreveu a giz: \"só o elevador sobe\".",
 	"Mais tijolos. Do outro lado, alguém arranha a parede devagar.",
 	"Os tijolos estão quentes. Do outro lado ouve-se uma respiração.",
+	"Os tijolos suam água. Algo bate no cano, três vezes.",
+	"Aqui os tijolos já estão soltos. Alguém tirou por dentro.",
+	"A argamassa está fresca. Fecharam faz pouco.",
 ]
 
 const END_WIN := "MUDANÇA CANCELADA\nO elevador desceu até a rua e o Inquilino ficou preso.\nPor enquanto."
@@ -63,7 +72,10 @@ const INTRO_LINES := [
 
 const RIDE_LINES := [
 	["O elevador sobe devagar.", "Ninguém fala.", "No painel, o número muda sozinho: 2."],
-	["O elevador sobe de novo.", "Alguém bate, do lado de fora, no ritmo do motor.", "Último andar."],
+	["O elevador sobe de novo.", "Alguém bate, do lado de fora, no ritmo do motor.", "3."],
+	["O elevador não para onde devia.", "Ouve-se água correndo por cima da cabine.", "4."],
+	["Tijolos raspam na porta durante a subida.", "Ninguém apertou o botão.", "5."],
+	["Um telefone toca no poço do elevador.", "Último andar."],
 ]
 
 const ENDING_LINES := {

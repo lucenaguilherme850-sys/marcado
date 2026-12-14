@@ -12,6 +12,8 @@ extends SceneTree
 ##   # parede  . chão  S saguão  G portão  D porta  E elevador  X área do elevador  T escada lacrada
 ##   L lâmpada  F caixa (pode ter fusível)  H armário (esconderijo)
 ##   s sofá  b cama  m mesa (com cadeiras)  e estante  c caixas  g geladeira  P móvel qualquer
+##   f cozinha (pia e fogão)  w banheiro (vaso e pia)
+##   1 a 5 estação de tarefa em equipe (andares 4 a 6)
 ##   Z fresta na parede (passa de lado)  B buraco na parede (passa agachado)  K cama elétrica
 ## Os móveis ficam encostados na parede mais próxima, virados para dentro do cômodo.
 
@@ -23,20 +25,38 @@ var g: Array = []
 
 
 func _initialize() -> void:
-	var maps := [_floor1(), _floor2(), _floor3()]
-	var starts := [Vector2i(40, 7), Vector2i(2, 2), Vector2i(3, 3)]
+	var maps := [_floor1(), _floor2(), _floor3(), _floor4(), _floor5(), _floor6()]
+	var starts := [Vector2i(40, 7), Vector2i(2, 2), Vector2i(3, 3), Vector2i(3, 23), Vector2i(2, 13), Vector2i(2, 24)]
+	for i in 6:
+		maps[i] = _kitchens_baths(maps[i])
 	var ok := true
-	for i in 3:
+	for i in 6:
 		ok = _check(i, maps[i], starts[i]) and ok
 	if not ok:
 		print("ERRO: algum andar ficou com problema, nada foi escrito")
 		quit(1)
 		return
 	var out := FileAccess.open("res://scripts/floors.gd", FileAccess.WRITE)
-	out.store_string(_template() % [maps[0], maps[1], maps[2]])
+	out.store_string(_template() % maps)
 	out.close()
 	print("scripts/floors.gd escrito")
 	quit(0)
+
+
+## Troca metade das geladeiras (g) por pia com fogão (f). Regra fixa, então o mapa sai sempre igual.
+func _kitchens_baths(text: String) -> String:
+	var rows := text.split("\n")
+	var gi := 0
+	for y in rows.size():
+		var r: String = rows[y]
+		for x in r.length():
+			var ch := r[x]
+			if ch == "g":
+				if gi % 2 == 0:
+					r = r.substr(0, x) + "f" + r.substr(x + 1)
+				gi += 1
+		rows[y] = r
+	return "\n".join(rows)
 
 
 # --- Ferramentas de desenho ---
@@ -161,11 +181,13 @@ func _floor1() -> String:
 		_rect(23, y0, 28, y1); _rect(30, y0, 32, y1); g[inner][29] = "D"; g[front][24] = "D"
 		# apto 4: sala 34-37 | quarto 39-41
 		_rect(34, y0, 37, y1); _rect(39, y0, 41, y1); g[inner][38] = "D"; g[front][36] = "D"
+		_kitchen_bath(15, y0, y1, inner)
+		_kitchen_bath(26, y0, y1, inner)
 		_furnish(1, y0, 4, y1, "bHF")
 		_furnish(6, y0, 10, y1, "sgem")
-		_furnish(12, y0, 17, y1, "semc")
+		_furnish(12, y0, 14, y1, "se")
 		_furnish(19, y0, 21, y1, "bH", false)
-		_furnish(23, y0, 28, y1, "sgFm")
+		_furnish(23, y0, 25, y1, "sF")
 		_furnish(30, y0, 32, y1, "bH", false)
 		_furnish(34, y0, 37, y1, "sem")
 		_furnish(39, y0, 41, y1, "bHF", false)
@@ -188,6 +210,22 @@ func _floor1() -> String:
 	return _text()
 
 
+## Cozinha e banheiro fechados no canto de uma sala: parede em x, banheiro (uma fileira) longe
+## da porta do quarto e cozinha (duas fileiras) passando para o quarto.
+func _kitchen_bath(x: int, y0: int, y1: int, inner: int) -> void:
+	var north := y0 < 10
+	var bath := y0 if north else y1
+	var mid := y0 + 1 if north else y1 - 1
+	var far := y1 if north else y0 # fileira da cozinha com os móveis
+	_rect(x, y0, x, y1, "#")
+	_rect(x + 1, mid, x + 2, mid, "#")
+	g[bath][x] = "D"
+	g[inner][x] = "D"
+	g[bath][x + 2] = "w"
+	g[far][x + 1] = "g"
+	g[far][x + 2] = "f"
+
+
 # --- 2º andar: escritório da administração ---
 
 func _floor2() -> String:
@@ -207,19 +245,7 @@ func _floor2() -> String:
 	g[3][16] = "L"
 	_furnish(23, 1, 32, 4, "eHFcem")
 	_furnish(34, 1, 44, 4, "eeeeFeHc")
-	# salão do escritório no meio, com colunas e fileiras de mesas
-	_rect(5, 9, 40, 17)
-	_put([Vector2i(12, 8), Vector2i(32, 8), Vector2i(12, 18), Vector2i(32, 18), Vector2i(4, 13), Vector2i(41, 13)], "D")
-	for x in [11, 18, 25, 32, 39]:
-		g[11][x] = "#"
-		g[15][x] = "#"
-	for x in [7, 8, 14, 15, 21, 22, 28, 29, 35, 36]:
-		for y in [10, 13, 16]:
-			g[y][x] = "m"
-	_put([Vector2i(5, 9), Vector2i(40, 9), Vector2i(5, 17)], "e")
-	_put([Vector2i(40, 17), Vector2i(17, 9)], "F")
-	_put([Vector2i(24, 17), Vector2i(26, 9)], "H")
-	_lights([Vector2i(10, 12), Vector2i(20, 14), Vector2i(30, 12), Vector2i(37, 14)])
+	_offices()
 	# salas do lado sul: copa, almoxarifado, quadro de força, depósito
 	_rect(1, 22, 10, 25); g[21][6] = "D"
 	_rect(12, 22, 21, 25); g[21][16] = "D"
@@ -233,6 +259,87 @@ func _floor2() -> String:
 		Vector2i(32, 20), Vector2i(2, 13), Vector2i(43, 9), Vector2i(43, 17)])
 	_place_bed(16, 23) # cama elétrica no almoxarifado
 	_add_gaps(5)
+	return _text()
+
+
+## Miolo do 2º andar: oito salas com divisórias e um corredor interno (linha 13).
+func _offices() -> void:
+	var rooms := [[5, 12], [14, 21], [23, 30], [32, 40]]
+	_rect(5, 13, 40, 13)
+	_put([Vector2i(4, 13), Vector2i(41, 13)], "D")
+	var north := ["esmm", "mmee", "meHm", "ssFm"]
+	var south := ["eeFe", "mHme", "ccFm", "mmeH"]
+	for i in 4:
+		var r: Array = rooms[i]
+		var door: int = (r[0] + r[1]) / 2
+		_rect(r[0], 9, r[1], 11)
+		_rect(r[0], 15, r[1], 17)
+		g[12][door] = "D"
+		g[14][door] = "D"
+		_furnish(r[0], 9, r[1], 11, north[i])
+		_furnish(r[0], 15, r[1], 17, south[i])
+	# duas salas também abrem direto para o corredor de fora
+	_put([Vector2i(12, 8), Vector2i(32, 8), Vector2i(12, 18), Vector2i(32, 18)], "D")
+	_lights([Vector2i(9, 13), Vector2i(20, 13), Vector2i(30, 13), Vector2i(37, 13)])
+
+
+# --- Andares 4 a 6: tarefas em equipe (estações marcadas com números) ---
+
+func _flip(text: String) -> String:
+	var rows := text.split("\n")
+	rows.reverse()
+	return "\n".join(rows)
+
+
+func _load_text(text: String) -> void:
+	g = []
+	for line in text.split("\n"):
+		var row := []
+		for x in line.length():
+			row.append(line[x])
+		g.append(row)
+
+
+## Põe a estação no chão livre mais perto de `at`, sem tapar porta.
+func _station(ch: String, at: Vector2i) -> void:
+	for radius in range(0, 8):
+		for y in range(at.y - radius, at.y + radius + 1):
+			for x in range(at.x - radius, at.x + radius + 1):
+				if _at(x, y) != "." and _at(x, y) != "L":
+					continue
+				var free := true
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if _at(x + d.x, y + d.y) in "DXTEZB12345":
+						free = false
+				if free:
+					g[y][x] = ch
+					return
+	print("sem lugar para a estação ", ch)
+
+
+func _floor4() -> String: # casa de bombas
+	_load_text(_flip(_floor3()))
+	_station("1", Vector2i(37, 13)) # manômetro
+	_station("2", Vector2i(31, 13)) # bomba
+	_station("3", Vector2i(34, 10)) # purga
+	return _text()
+
+
+func _floor5() -> String: # a escada lacrada
+	_load_text(_floor1().replace("S", ".").replace("G", "."))
+	_station("1", Vector2i(43, 8)) # marreta A
+	_station("2", Vector2i(43, 10)) # marreta B
+	_station("3", Vector2i(43, 6)) # pé de cabra
+	return _text()
+
+
+func _floor6() -> String: # sala de relés
+	_load_text(_flip(_floor2()))
+	_station("1", Vector2i(6, 3))
+	_station("2", Vector2i(38, 3))
+	_station("3", Vector2i(6, 23))
+	_station("4", Vector2i(38, 23))
+	_station("5", Vector2i(22, 13)) # quadro de avisos com o código
 	return _text()
 
 
@@ -306,7 +413,7 @@ func _check(i: int, text: String, start: Vector2i) -> bool:
 			if ch in WALKABLE and not reach.has(Vector2i(x, y)):
 				print("andar %d: chão sem acesso em %d,%d (%s)" % [i + 1, x, y, ch])
 				ok = false
-			if ch in "FH":
+			if ch in "FH12345":
 				var any := false
 				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 					if reach.has(Vector2i(x, y) + d):
@@ -348,9 +455,33 @@ const FLOORS := [
 """,
 	},
 	{
-		"name": "ÚLTIMO ANDAR", "label": "FUSÍVEIS-MESTRES", "item": "fusível-mestre", "fuses": 3, "notes": 4,
+		"name": "3º ANDAR", "label": "FUSÍVEIS-MESTRES", "item": "fusível-mestre", "fuses": 3, "notes": 4,
 		"monster_start": Vector2i(3, 3), "dead_lights": 0.45,
 		"wall": Color(0.43, 0.33, 0.29), "floor": Color(0.26, 0.18, 0.12), "ceiling": Color(0.24, 0.2, 0.18), "light": Color(1.0, 0.68, 0.42), "fog": 0.05,
+		"map": """
+%s
+""",
+	},
+	{
+		"name": "CASA DE BOMBAS", "label": "PRESSÃO", "item": "nível de água", "fuses": 3, "notes": 3, "task": "bombas",
+		"monster_start": Vector2i(3, 23), "dead_lights": 0.4,
+		"wall": Color(0.36, 0.42, 0.38), "floor": Color(0.17, 0.2, 0.19), "ceiling": Color(0.26, 0.29, 0.28), "light": Color(0.75, 0.88, 1.0), "fog": 0.06,
+		"map": """
+%s
+""",
+	},
+	{
+		"name": "ESCADA LACRADA", "label": "TIJOLOS", "item": "fileira de tijolos", "fuses": 3, "notes": 3, "task": "escada",
+		"monster_start": Vector2i(2, 13), "dead_lights": 0.45,
+		"wall": Color(0.46, 0.44, 0.38), "floor": Color(0.24, 0.22, 0.2), "ceiling": Color(0.3, 0.29, 0.27), "light": Color(1.0, 0.72, 0.5), "fog": 0.055,
+		"map": """
+%s
+""",
+	},
+	{
+		"name": "SALA DE RELÉS", "label": "CIRCUITOS", "item": "circuito", "fuses": 2, "notes": 3, "task": "reles",
+		"monster_start": Vector2i(2, 24), "dead_lights": 0.45,
+		"wall": Color(0.43, 0.33, 0.29), "floor": Color(0.26, 0.18, 0.12), "ceiling": Color(0.24, 0.2, 0.18), "light": Color(0.85, 0.7, 1.0), "fog": 0.055,
 		"map": """
 %s
 """,

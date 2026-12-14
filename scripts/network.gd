@@ -8,7 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
-const VERSION := "0.8.6"
+const VERSION := "0.9.0"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6
@@ -87,7 +87,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	_register_name.rpc_id(1, local_name)
+	_register_name.rpc_id(1, local_name, VERSION)
 	connected.emit()
 
 
@@ -103,12 +103,22 @@ func _on_server_disconnected() -> void:
 
 
 @rpc("any_peer", "reliable")
-func _register_name(player_name: String) -> void:
+func _register_name(player_name: String, version: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	# versões diferentes montam o mapa diferente (portas e caixas não batem): recusa
+	if version != VERSION:
+		_reject.rpc_id(id, "O anfitrião está na versão %s e você na %s. Atualizem o jogo." % [VERSION, version])
+		return
 	players[id] = player_name.substr(0, 20)
 	_sync_players.rpc(players)
+
+
+@rpc("authority", "reliable")
+func _reject(reason: String) -> void:
+	leave()
+	connection_failed.emit(reason)
 
 
 @rpc("authority", "call_local", "reliable")

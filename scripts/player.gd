@@ -21,13 +21,13 @@ const LOOK_NEAR := 6.0 # olhar de até 6 m passa a marca
 const LOOK_FAR := 12.0 # com lanterna dá para ver o monstro até 12 m
 const LOOK_DARK := 4.0 # sem lanterna, só de muito perto
 const UV_COLOR := Color(0.55, 0.22, 1.0)
-const UV_DRAIN := 0.2 # a carga da luz roxa dura 5 s ligada
-const UV_RECHARGE := 0.08 # e volta em uns 12 s desligada
+const UV_DRAIN := 0.3 # a carga da luz roxa dura ~3 s ligada
+const UV_RECHARGE := 0.04 # e volta em uns 25 s desligada
 const UV_MIN := 0.25 # carga mínima para ligar
 const LOOK_ANGLE := 0.975 # cerca de 13 graus do centro da tela
 
 const STAMINA_MAX := 100.0
-const STAMINA_DRAIN := 22.0 # por segundo correndo
+const STAMINA_DRAIN := 16.0 # por segundo correndo
 const STAMINA_REGEN := 14.0 # por segundo descansando
 const STAMINA_REGEN_DELAY := 1.0 # segundos parado antes de recuperar
 const STAMINA_RECOVER_AT := 35.0 # depois de esgotar, só volta a correr com isto
@@ -84,6 +84,8 @@ var _look_timer := 0.0
 var _last_look_kind := -1
 var _shake := 0.0
 var _aim_fuse := -1
+var _aim_station := 0
+var _held_station := 0
 var _aim_closet := -1
 var _aim_note := -1
 var _aim_inspect := ""
@@ -235,7 +237,7 @@ func _input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("release_mouse"):
 		_open_settings()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
 		var wf := _world()
 		if wf:
 			wf.debug_skip_floor.rpc_id(1) # atalho de teste: pula para o próximo andar
@@ -300,6 +302,9 @@ func _interact() -> void:
 		_read_note(w, _aim_note)
 	elif hud and hud.note_open():
 		hud.hide_note()
+	elif _aim_station > 0:
+		_held_station = _aim_station
+		w.tasks.press.rpc_id(1, _aim_station)
 	elif _aim_fuse >= 0:
 		w.request_fuse.rpc_id(1, _aim_fuse)
 	elif _aim_closet >= 0:
@@ -308,6 +313,7 @@ func _interact() -> void:
 			_scratch_told = true
 			show_message(w.LORE.SCRATCH_TEXT, 6.0)
 		is_hidden = true
+		w.report_noise.rpc_id(1, w.closets[_closet].pos, 8.0) # a porta do armário range
 		global_position = w.closets[_closet].pos
 		velocity = Vector3.ZERO
 
@@ -481,6 +487,21 @@ func _update_look(delta: float) -> void:
 			w.report_look.rpc_id(1, kind)
 
 
+## Rato, morte e travessia não atualizam o olhar: avisa o anfitrião que parei de olhar.
+func _stop_looking() -> void:
+	if not is_multiplayer_authority():
+		return
+	var w := _world()
+	if w == null:
+		return
+	if _last_look_kind != 0:
+		_last_look_kind = 0
+		w.report_look.rpc_id(1, 0)
+	if _uv_reported:
+		_uv_reported = false
+		w.report_uv.rpc_id(1, false)
+
+
 func _look_kind() -> int:
 	if is_rat:
 		return 0 # o monstro não liga para ratos
@@ -512,6 +533,12 @@ func _look_kind() -> int:
 ## Mostra "E - pegar fusível" quando a mira está num fusível perto.
 func _update_aim() -> void:
 	_aim_fuse = -1
+	_aim_station = 0
+	var ws := _world()
+	if _held_station > 0 and (not Input.is_action_pressed("interact") or is_rat or is_hidden or dying):
+		_held_station = 0
+		if ws:
+			ws.tasks.release.rpc_id(1)
 	_aim_closet = -1
 	_aim_note = -1
 	_aim_inspect = ""
@@ -537,6 +564,8 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("station") and not is_rat:
+		_aim_station = hit.collider.get_meta("station")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("bed"):
 		_aim_bed = true
 	elif not hit.is_empty() and hit.collider != self and hit.collider.get("is_rat") == true and not is_rat:
@@ -554,7 +583,9 @@ func _update_aim() -> void:
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_bed:
+		if ws and (_held_station > 0 or _aim_station > 0):
+			hud.set_prompt(ws.tasks.prompt(_held_station if _held_station > 0 else _aim_station, key, _held_station > 0))
+		elif _aim_bed:
 			hud.set_prompt(_bed_prompt(key))
 		elif _aim_rat != 0:
 			hud.set_prompt("%s  pegar o rato (%s)" % [key, Net.players.get(_aim_rat, "amigo")])
@@ -827,6 +858,7 @@ func play_death(monster_pos: Vector3, secs: float) -> void:
 		_closet = -1
 	_traversing = false
 	dying = true
+	_stop_looking()
 	uv_on = false
 	velocity = Vector3.ZERO
 	var face := Vector3(monster_pos.x, global_position.y, monster_pos.z)
@@ -847,7 +879,7 @@ func _death_camera(monster_pos: Vector3, secs: float) -> void:
 		heart_audio.stop()
 	_death_cam = Camera3D.new()
 	_death_cam.fov = 60.0
-	get_parent().add_child(_death_cam)
+	get_parent().get_parent().add_child(_death_cam) # fora de "Players": lá só entram jogadores
 	var body := global_position
 	var mid := (body + Vector3(monster_pos.x, 0, monster_pos.z)) / 2.0
 	var side := (Vector3(monster_pos.x, 0, monster_pos.z) - Vector3(body.x, 0, body.z)).normalized().cross(Vector3.UP)
@@ -893,6 +925,7 @@ func _end_death() -> void:
 func _traverse_gap(w: Node, i: int) -> void:
 	if _traversing or dying or i < 0 or i >= w.gaps.size():
 		return
+	_stop_looking()
 	var g: Dictionary = w.gaps[i]
 	var from: Vector3 = g.a
 	var to: Vector3 = g.b
@@ -1060,6 +1093,7 @@ func set_rat(on: bool, pos: Vector3) -> void:
 	if not is_multiplayer_authority():
 		return
 	is_rat = on
+	_stop_looking()
 	carried_by = 0
 	on_bed = false
 	uv_on = false

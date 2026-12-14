@@ -9,7 +9,7 @@ extends RefCounted
 ## Nenhuma peça fica no mesmo plano de outra (sem "listras" de z-fighting).
 
 const CHUNK := Vector2(35.0, 21.0) # tamanho de cada pedaço do mapa, em metros
-const OPEN := ".SLXPsmecgbFH" # quadrados que não são parede
+const OPEN := ".SLXPsmecgbfwFH12345" # quadrados que não são parede
 const FLOOR := ".SLX" # chão livre (sem móvel encostado)
 
 var w: Node3D
@@ -46,12 +46,13 @@ func _run() -> void:
 	_rugs()
 	_debris()
 	_cobwebs()
+	_seventies()
 	_curtains()
 	_flush()
 
 
 func _make_mats() -> void:
-	var f: int = w.floor_idx
+	var f: int = w.floor_idx % 3
 	mats.base = _m(Color(0.09, 0.075, 0.06), 0.9)
 	mats.crown = w._mat_ceiling
 	mats.wall = w._mat_wall
@@ -185,7 +186,17 @@ func _faces() -> Array:
 
 
 func _face_center(c: Vector2i, d: Vector2i, y: float) -> Vector3:
-	return w.cell_to_world(c) + Vector3(d.x, 0, d.y) * (cell / 2.0) + Vector3(0, y, 0)
+	return w.cell_to_world(c) + Vector3(d.x, 0, d.y) * w.FACE + Vector3(0, y, 0)
+
+
+## Quanto a face de parede (quadrado c, parede em d) passa (+) ou falta (-) da borda do
+## quadrado no lado `side`: canto de dentro avança até a outra parede; ponta de parede acaba antes.
+func _side_ext(c: Vector2i, d: Vector2i, side: Vector2i) -> float:
+	if w.is_solid_tile(c + side):
+		return w.INSET
+	if not w.is_solid_tile(c + d + side):
+		return -w.INSET
+	return 0.0
 
 
 # --- Peças ---
@@ -196,8 +207,13 @@ func _moldings() -> void:
 		var c: Vector2i = f[0]
 		var d: Vector2i = f[1]
 		var n := -Vector3(d.x, 0, d.y)
-		_wall_box("base", _face_center(c, d, 0.07), n, Vector3(cell + 0.06, 0.14, 0.03), 0.017)
-		_wall_box("crown", _face_center(c, d, wall_h - 0.06), n, Vector3(cell + 0.1, 0.12, 0.06), 0.032)
+		var side := Vector2i(absi(d.y), absi(d.x))
+		var e0 := _side_ext(c, d, -side)
+		var e1 := _side_ext(c, d, side)
+		var shift := Vector3(side.x, 0, side.y) * ((e1 - e0) / 2.0)
+		var length := cell + e0 + e1
+		_wall_box("base", _face_center(c, d, 0.07) + shift, n, Vector3(length + 0.02, 0.14, 0.03), 0.017)
+		_wall_box("crown", _face_center(c, d, wall_h - 0.06) + shift, n, Vector3(length + 0.04, 0.12, 0.06), 0.032)
 
 
 ## Vigas de concreto atravessando o teto a cada 12 m, com pilastras onde encontram as paredes.
@@ -214,14 +230,14 @@ func _beams() -> void:
 				continue
 			for dy in [-1, 1]:
 				if w.tile(a + Vector2i(0, dy)) == "#" and w.tile(b + Vector2i(0, dy)) == "#" and not w.is_window(a + Vector2i(0, dy)) and not w.is_window(b + Vector2i(0, dy)):
-					var center := Vector3(X, wall_h / 2.0, y * cell + cell / 2.0 + dy * cell / 2.0)
+					var center := Vector3(X, wall_h / 2.0, y * cell + cell / 2.0 + dy * w.FACE)
 					if not _near_avoid(center, 0.9):
 						_wall_box("wall", center, Vector3(0, 0, -dy), Vector3(0.5, wall_h, 0.12), 0.06)
 
 
 ## Canos (ou duto de ar, no escritório) correndo perto do teto, nas paredes norte e oeste de cada cômodo.
 func _pipes() -> void:
-	var f: int = w.floor_idx
+	var f: int = w.floor_idx % 3
 	for run in _runs(Vector2i(0, -1), 5) + _runs(Vector2i(-1, 0), 5):
 		var a: Vector3 = run[0]
 		var b: Vector3 = run[1]
@@ -290,8 +306,9 @@ func _runs(d: Vector2i, min_len: int) -> Array:
 					var c1 := Vector2i(i - 1, line) if horizontal else Vector2i(line, i - 1)
 					var dv := Vector3(d.x, 0, d.y)
 					var along := Vector3(1, 0, 0) if horizontal else Vector3(0, 0, 1)
-					var a: Vector3 = w.cell_to_world(c0) + dv * (cell / 2.0) - along * (cell / 2.0)
-					var b: Vector3 = w.cell_to_world(c1) + dv * (cell / 2.0) + along * (cell / 2.0)
+					var step := Vector2i(1, 0) if horizontal else Vector2i(0, 1)
+					var a: Vector3 = w.cell_to_world(c0) + dv * w.FACE - along * (cell / 2.0 + _side_ext(c0, d, -step))
+					var b: Vector3 = w.cell_to_world(c1) + dv * w.FACE + along * (cell / 2.0 + _side_ext(c1, d, step))
 					out.append([a, b, -dv])
 				start = -1
 	return out
@@ -305,7 +322,7 @@ func _risers() -> void:
 			if not _free_floor(c) or w.tile(c) == "S" or (x * 3 + y * 5) % 7 != 0:
 				continue
 			if w.tile(c + Vector2i(0, -1)) == "#" and w.tile(c + Vector2i(-1, 0)) == "#":
-				var p: Vector3 = w.cell_to_world(c) + Vector3(-cell / 2.0 + 0.12, 0, -cell / 2.0 + 0.12)
+				var p: Vector3 = w.cell_to_world(c) + Vector3(-w.FACE + 0.12, 0, -w.FACE + 0.12)
 				if not _near_avoid(p, 0.8):
 					_tube("pipe", p, p + Vector3(0, wall_h, 0), 0.055)
 
@@ -447,7 +464,7 @@ func _switches() -> void:
 					continue
 				var n := Vector3(d.x, 0, d.y)
 				var perp := Vector3(-n.z, 0, n.x)
-				var center: Vector3 = w.cell_to_world(c) + n * (cell / 2.0) + perp * 0.62 + Vector3(0, 1.15, 0)
+				var center: Vector3 = w.cell_to_world(c) + n * (w.WALL_T / 2.0) + perp * 0.62 + Vector3(0, 1.15, 0)
 				_wall_box("plate", center, n, Vector3(0.08, 0.12, 0.015), 0.008)
 	var k := 0
 	for f in _faces():
@@ -466,7 +483,7 @@ func _switches() -> void:
 
 ## Quadros velhos nas paredes dos cômodos (não nos corredores), alguns tortos.
 func _pictures() -> void:
-	if w.floor_idx == 1:
+	if w.floor_idx % 3 == 1:
 		return # no escritório, quadros de aviso entram nos quadros de luz
 	var r := RandomNumberGenerator.new()
 	r.seed = 909 + w.floor_idx
@@ -493,14 +510,14 @@ func _pictures() -> void:
 func _in_room(c: Vector2i) -> bool:
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
-			if w.tile(c + Vector2i(dx, dy)) in "PsmecgbHF":
+			if w.tile(c + Vector2i(dx, dy)) in "PsmecgbfwHF":
 				return true
 	return false
 
 
 ## Tapete embaixo de cada mesa de sala (no escritório não).
 func _rugs() -> void:
-	if w.floor_idx == 1:
+	if w.floor_idx % 3 == 1:
 		return
 	for y in w.height:
 		for x in w.width:
@@ -536,7 +553,7 @@ func _cobwebs() -> void:
 				var a: Vector2i = d[0]
 				var b: Vector2i = d[1]
 				if w.tile(c + a) == "#" and w.tile(c + b) == "#":
-					var corner: Vector3 = w.cell_to_world(c) + Vector3(b.x, 0, a.y) * (cell / 2.0) + Vector3(0, wall_h, 0)
+					var corner: Vector3 = w.cell_to_world(c) + Vector3(b.x, 0, a.y) * w.FACE + Vector3(0, wall_h, 0)
 					# quadrado inclinado de 45 graus ligando as duas paredes e o teto
 					var inward := -Vector3(b.x, 0, a.y).normalized()
 					var size := 0.8
@@ -546,6 +563,104 @@ func _cobwebs() -> void:
 					var up := face.cross(side).normalized()
 					_add("web", Transform3D(Basis(side * size, up * size, face), center))
 					break
+
+
+## Prédio brasileiro dos anos 70: pastilhas e cobogó nas paredes do corredor, área de serviço
+## com tanque e varal, e vestígios de quem morava (nomes, calendário parado, brinquedos).
+func _seventies() -> void:
+	mats.pastilha = w._photo_mat("pastilha_fachada", 2.5)
+	mats.cobogo = _m(Color(0.62, 0.36, 0.24), 0.9)
+	mats.hole = _m(Color(0.02, 0.02, 0.025), 1.0)
+	mats.cement = _m(Color(0.42, 0.41, 0.38), 0.95)
+	mats.cloth = _m(Color(0.5, 0.48, 0.42), 1.0)
+	mats.toy = _m(Color(0.55, 0.12, 0.1), 0.6)
+	var n := 0
+	var service := 0
+	for f in _faces():
+		var c: Vector2i = f[0]
+		var d: Vector2i = f[1]
+		if not _free_floor(c) or w.is_window(c + d) or w.tile(c) == "S" or w.tile(c + d) != "#":
+			continue
+		var normal := -Vector3(d.x, 0, d.y)
+		var along := Vector3.UP.cross(normal).normalized()
+		var base := _face_center(c, d, 0.0)
+		if _near_avoid(base, 1.2):
+			continue
+		n += 1
+		if not _in_room(c):
+			# corredor: faixa de pastilha até a meia parede em trechos alternados
+			if posmod(c.x + c.y, 8) < 3:
+				_wall_box("pastilha", base + Vector3(0, 0.62, 0), normal, Vector3(cell * 0.98, 0.96, 0.012), 0.012)
+			if n % 29 == 0:
+				_cobogo(base + Vector3(0, 1.75, 0), normal, along)
+		elif n % 61 == 0 and service < 3:
+			service += 1
+			_wash_corner(base, normal, along)
+		elif n % 47 == 0:
+			# brinquedos esquecidos
+			for k in 3:
+				var p: Vector3 = base + normal * (0.25 + 0.12 * k) + along * (k - 1) * 0.22
+				_box_at("toy" if k != 1 else "wood", p + Vector3(0, 0.05, 0), Vector3(0.1, 0.1, 0.1))
+	_memories()
+
+
+## Painel de cobogó: moldura de blocos vazados (fundo escuro).
+func _cobogo(center: Vector3, n: Vector3, along: Vector3) -> void:
+	_wall_box("hole", center, n, Vector3(0.62, 0.62, 0.01), 0.008)
+	for k in 4:
+		var o := -0.3 + 0.2 * k
+		_wall_box("cobogo", center + along * o, n, Vector3(0.035, 0.63, 0.06), 0.035)
+		_wall_box("cobogo", center + Vector3(0, o, 0), n, Vector3(0.63, 0.035, 0.06), 0.035)
+
+
+## Área de serviço: tanque de cimento, torneira e varal com roupa.
+func _wash_corner(base: Vector3, n: Vector3, along: Vector3) -> void:
+	w._solid(base + n * 0.2 + Vector3(0, 0.47, 0), Vector3(0.62, 0.94, 0.62) if absf(n.x) + absf(n.z) == 0.0 else Vector3(0.4 + 0.22 * absf(n.z), 0.94, 0.4 + 0.22 * absf(n.x))) # o tanque tem corpo
+	_wall_box("cement", base + Vector3(0, 0.78, 0), n, Vector3(0.62, 0.3, 0.4), 0.2)
+	_wall_box("hole", base + Vector3(0, 0.935, 0), n, Vector3(0.5, 0.012, 0.28), 0.2)
+	for s in [-0.22, 0.22]:
+		_wall_box("cement", base + along * s + Vector3(0, 0.32, 0), n, Vector3(0.08, 0.64, 0.3), 0.15)
+	_wall_box("rod", base + Vector3(0, 1.12, 0), n, Vector3(0.03, 0.2, 0.08), 0.06)
+	_wall_box("wire", base + Vector3(0, 1.95, 0), n, Vector3(1.0, 0.012, 0.012), 0.16)
+	for k in 3:
+		_wall_box("cloth" if k != 1 else "canvas1", base + along * (-0.32 + 0.32 * k) + Vector3(0, 1.68 - 0.03 * k, 0), n, Vector3(0.24, 0.5 - 0.06 * k, 0.012), 0.16, 0.05 * (k - 1))
+
+
+## Nomes nas portas, calendário parado, relógio e recorte de jornal.
+func _memories() -> void:
+	var names := ["Seu Antenor", "Dona Lourdes", "Fam. Prado", "Sr. Nogueira", "Dona Zuleica", "Otávio - zeladoria"]
+	var texts := ["MARÇO 1979\n  D S T Q Q S S\n  . . . . 1 2 3", "03:00\nrelógio parado", "SÍNDICA NEGA\nDESAPARECIMENTOS", "Fui pra casa da minha filha.\nDesculpa a bagunça."]
+	var placed := 0
+	var door := 0
+	for f in _faces():
+		var c: Vector2i = f[0]
+		var d: Vector2i = f[1]
+		if not _free_floor(c) or w.is_window(c + d) or w.tile(c) == "S":
+			continue
+		var n := -Vector3(d.x, 0, d.y)
+		var along := Vector3.UP.cross(n).normalized()
+		var base := _face_center(c, d, 0.0)
+		var side := Vector2i(int(round(along.x)), int(round(along.z)))
+		if w.tile(c + side + d) == "D" and not _in_room(c) and door < names.size() and w.tile(c + d) == "#":
+			_label(names[(door + w.floor_idx) % names.size()], base + along * 0.3 + n * 0.02 + Vector3(0, 1.5, 0), n, 22, Color(0.85, 0.75, 0.45))
+			door += 1
+		elif _in_room(c) and placed < texts.size() and w.tile(c + d) == "#" and (c.x * 5 + c.y * 3) % 11 == 0 and not _near_avoid(base, 1.5):
+			_wall_box("paper", base + Vector3(0, 1.45, 0), n, Vector3(0.52, 0.32, 0.006), 0.008)
+			_label(texts[placed], base + n * 0.016 + Vector3(0, 1.45, 0), n, 16, Color(0.12, 0.08, 0.06))
+			placed += 1
+
+
+func _label(text: String, pos: Vector3, n: Vector3, size: int, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.0025
+	l.outline_size = 0
+	l.modulate = color
+	l.position = pos
+	l.rotation.y = atan2(n.x, n.z)
+	l.visibility_range_end = 12.0
+	w.level.add_child(l)
 
 
 ## Cortinas rasgadas nas janelas dos cômodos, com o varão em cima.
