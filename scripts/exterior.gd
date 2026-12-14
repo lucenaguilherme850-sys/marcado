@@ -118,6 +118,7 @@ func _facade(seed: int, wall: Color) -> StandardMaterial3D:
 	var size := 256
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var dirt := _noise_img(size, seed, 0.03)
+	var tile_img := _pastilha_img() # pastilhas de fachada (foto da Biblioteca) em metade dos prédios
 	var r := RandomNumberGenerator.new()
 	r.seed = seed
 	var base := _moonlit(wall)
@@ -125,7 +126,10 @@ func _facade(seed: int, wall: Color) -> StandardMaterial3D:
 		for x in size:
 			var d := dirt.get_pixel(x, y).r
 			var streak := 0.9 + 0.1 * sin(x * 0.7 + d * 6.0)
-			img.set_pixel(x, y, base * (0.75 + 0.4 * d) * streak)
+			var px := base * (0.75 + 0.4 * d) * streak
+			if tile_img and seed % 2 == 1:
+				px = tile_img.get_pixel(x % tile_img.get_width(), y % tile_img.get_height()) * _moonlit(wall * 2.2) * (0.8 + 0.3 * d)
+			img.set_pixel(x, y, px)
 	var cell := size / 4
 	for wy in 4:
 		for wx in 4:
@@ -275,6 +279,9 @@ func _ground() -> void:
 
 
 func _asphalt_mat() -> StandardMaterial3D:
+	var photo := _photo("asfalto_cor", 6.0, 0.16)
+	if photo:
+		return photo
 	var size := 128
 	var n := _noise_img(size, 21, 0.05)
 	var fine := _noise_img(size, 22, 0.4)
@@ -293,6 +300,9 @@ func _asphalt_mat() -> StandardMaterial3D:
 
 
 func _sidewalk_mat() -> StandardMaterial3D:
+	var photo := _photo("calcada_cor", 2.5, 0.2)
+	if photo:
+		return photo
 	var size := 64
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var n := _noise_img(size, 31, 0.1)
@@ -681,3 +691,33 @@ func _facade_skirt() -> void:
 		var mi := _box(s[0], s[1], mat, false)
 		mi.visible = false
 		_skirt.append(mi)
+
+
+## Foto da Biblioteca 3D (ambientCG CC0 / imagens do jogo) escurecida para a noite, sem sombreamento.
+func _photo(nome: String, meters: float, darken: float) -> StandardMaterial3D:
+	var path := "res://assets/texturas/bib/%s.jpg" % nome
+	if not ResourceLoader.exists(path):
+		return null
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = load(path)
+	m.albedo_color = _moonlit(Color(darken, darken, darken))
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / meters
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+static var _pastilha: Image
+
+static func _pastilha_img() -> Image:
+	if _pastilha == null:
+		var path := "res://assets/texturas/bib/pastilha_fachada.jpg"
+		if ResourceLoader.exists(path):
+			var t: Texture2D = load(path)
+			_pastilha = t.get_image()
+			if _pastilha.is_compressed():
+				_pastilha.decompress()
+			_pastilha.resize(128, 128)
+	return _pastilha

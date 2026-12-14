@@ -82,9 +82,9 @@ var _phone_in := -1.0
 var _phone_player: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
-var _mat_wall := _dirty_mat(Color(0.46, 0.44, 0.38), 0.55, 3.0)
-var _mat_floor := _dirty_mat(Color(0.24, 0.22, 0.2), 0.6, 1.5)
-var _mat_ceiling := _dirty_mat(Color(0.3, 0.29, 0.27), 0.5, 2.0)
+var _mat_wall: Material = _dirty_mat(Color(0.46, 0.44, 0.38), 0.55, 3.0)
+var _mat_floor: Material = _dirty_mat(Color(0.24, 0.22, 0.2), 0.6, 1.5)
+var _mat_ceiling: Material = _dirty_mat(Color(0.3, 0.29, 0.27), 0.5, 2.0)
 var _lights: Array[OmniLight3D] = []
 var _ambient_timer := 8.0
 var _ambient_variants: Dictionary = {}
@@ -172,9 +172,9 @@ func _load_floor(i: int) -> void:
 	monster_start_cell = data.monster_start
 	_dead_lights = data.dead_lights
 	_light_color = data.light
-	_mat_wall = _tex_mat("parede", data.wall, 0.55, 3.0)
-	_mat_floor = _tex_mat("piso", data.floor, 0.6, 1.5)
-	_mat_ceiling = _tex_mat("teto", data.ceiling, 0.5, 2.0)
+	_mat_wall = _wall_mat(i)
+	_mat_floor = _photo_mat(["piso_ceramica", "granilite_cor", "taco_madeira"][i], 0.35 if i != 1 else 0.4, "granilite_normal" if i == 1 else "", Color(0.85, 0.85, 0.82))
+	_mat_ceiling = _photo_mat(["reboco_cor", "concreto_cor", "reboco_cor"][i], 0.4, ["reboco_normal", "concreto_normal", "reboco_normal"][i], [Color(0.75, 0.73, 0.68), Color(0.7, 0.72, 0.7), Color(0.6, 0.55, 0.5)][i])
 	if _env:
 		_env.fog_density = data.fog
 	fuses_taken = []
@@ -189,6 +189,7 @@ func _load_floor(i: int) -> void:
 	_build_notes()
 	_build_graffiti()
 	if OS.get_environment("SEM_DETALHES") == "": preload("res://scripts/details.gd").build(self)
+	_place_ambient_models()
 	for k in fuse_count:
 		fuse_nodes.append(_make_fuse(k))
 		fuse_cells.append(k)
@@ -453,6 +454,31 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 			if cadeira:
 				cadeira.position = Vector3(lado * 0.15, p.y - root.position.y, lado * 0.55)
 				root.add_child(cadeira)
+	# Objetos da Biblioteca 3D em cima ou ao lado dos móveis (escolha fixa pela posição).
+	var hash := posmod(c.x * 7 + c.y * 13, 6)
+	var chao := p.y - root.position.y
+	if letter == "c" and floor_idx != 1 and hash < 3 and M.existe("comoda"):
+		# cômoda antiga com uma TV de tubo em cima, no lugar das caixas
+		for n in root.get_children():
+			if n is Node3D:
+				n.visible = false
+		_extra_model(root, "comoda", Vector3(1.2, 0.85, 0.55), 0.0, Vector3(0, chao, 0))
+		_extra_model(root, "tv", Vector3(0.55, 0.45, 0.45), 0.0, Vector3(0.1, chao + 0.85, 0))
+	elif letter == "e" and floor_idx == 1 and hash < 3 and M.existe("armario_ferro"):
+		# no escritório, armário de aço no lugar da estante de madeira
+		for n in root.get_children():
+			if n is Node3D:
+				n.visible = false
+		_extra_model(root, "armario_ferro", Vector3(0.6, 1.9, 1.0), 90.0, Vector3(0, chao, 0))
+	elif letter == "b" and hash < 4:
+		_extra_model(root, "criado_mudo", Vector3(0.45, 0.6, 0.45), 0.0, Vector3(0.75, chao, -0.45))
+	elif kind == 1 and letter != "P":
+		if hash == 0:
+			_extra_model(root, "radio", Vector3(0.35, 0.3, 0.25), 180.0, Vector3(0.2, chao + 0.79, 0.0))
+		elif hash == 1:
+			_extra_model(root, "telefone", Vector3(0.25, 0.15, 0.22), 160.0, Vector3(-0.25, chao + 0.79, 0.05))
+		elif hash == 2 and floor_idx == 1:
+			_extra_model(root, "lixeira", Vector3(0.35, 0.4, 0.35), 0.0, Vector3(0.65, chao, 0.0))
 	root.rotation.y = yaw
 
 
@@ -491,7 +517,11 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 		level.add_child(lbl)
 	if sides.is_empty():
 		return
-	var dir0 := Vector3(sides[0].x, 0, sides[0].y)
+	# a porta abre para dentro do cômodo (o lado com mais móveis por perto), não para o corredor
+	var inside := sides[0]
+	if sides.size() > 1 and _room_score(c + sides[1]) > _room_score(c + sides[0]):
+		inside = sides[1]
+	var dir0 := Vector3(inside.x, 0, inside.y)
 	var perp := Vector3(-dir0.z, 0, dir0.x)
 	var thick := Vector3(absf(dir0.x), 0, absf(dir0.z)) * CELL # espessura da parede
 	var across := Vector3(absf(perp.x), 0, absf(perp.z)) # direção do vão
@@ -506,7 +536,9 @@ func _decorate_door(c: Vector2i, p: Vector3) -> void:
 	# dobradiça num lado do vão; a folha vai da dobradiça até o outro lado
 	var leaf_w := DOOR_W - 0.06
 	var hinge := Node3D.new()
-	hinge.position = p + perp * (DOOR_W / 2.0 - 0.04)
+	# dobradiça presa na face da parede do lado do cômodo: a folha fecha rente a essa face
+	# e abre 90 graus para dentro do cômodo (antes ficava no meio da parede e sumia dentro dela)
+	hinge.position = p + dir0 * (CELL / 2.0 - 0.07) + perp * (DOOR_W / 2.0 - 0.04)
 	level.add_child(hinge)
 	var leaf := AnimatableBody3D.new()
 	leaf.sync_to_physics = false
@@ -651,6 +683,8 @@ func _make_stairs(c: Vector2i, p: Vector3) -> void:
 
 
 func _decorate_lobby() -> void:
+	# piso de granilite da portaria (foto da Biblioteca)
+	_deco(level, Vector3(6.0, 0.005, 20.25), Vector3(9.0, 0.01, 10.5), _photo_mat("granilite_portaria", 0.4))
 	# Balcão da portaria, caixas de correio, tapete e a placa do prédio.
 	var desk := _solid(Vector3(3.3, 0.5, 20.25), Vector3(0.7, 1.0, 3.6))
 	_deco(desk, Vector3.ZERO, Vector3(0.7, 1.0, 3.6), _mat_wood)
@@ -1022,6 +1056,12 @@ func _make_fuse(i: int) -> Node3D:
 	mesh.mesh = bm
 	mesh.material_override = mat
 	fuse.add_child(mesh)
+	# fusível de cartucho do Hyper3D (cerâmica com pontas de latão), se existir
+	var fm: Node3D = preload("res://scripts/modelos.gd").criar("fusivel", Vector3(0.36, 0.14, 0.14))
+	if fm:
+		mesh.visible = false
+		fm.position.y = -0.07
+		fuse.add_child(fm)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.7, 0.2)
 	glow.light_energy = 0.3
@@ -1439,9 +1479,15 @@ func _make_bed(c: Vector2i, p: Vector3) -> void:
 	lamp_mat.emission = Color(0.6, 0.05, 0.02)
 	lamp_mat.emission_energy_multiplier = 0.3
 	_deco(box, Vector3(-0.21, 0.5, -0.12), Vector3(0.03, 0.08, 0.08), lamp_mat)
+	var tem_modelo: bool = preload("res://scripts/modelos.gd").existe("cama_eletrica")
 	# cabos do aparelho até a cabeceira
-	for k in 3:
-		_deco(level, p + Vector3(0.45, 0.85 - k * 0.06, -0.62), Vector3(0.6, 0.025, 0.025), _mat_baseboard)
+	if not tem_modelo:
+		for k in 3:
+			_deco(level, p + Vector3(0.45, 0.85 - k * 0.06, -0.62), Vector3(0.6, 0.025, 0.025), _mat_baseboard)
+	else:
+		# cama elétrica do Hyper3D (maca com tiras e aparelho de choque) no lugar das peças feitas por código
+		box.visible = false
+		_trocar_por_modelo(body, "cama_eletrica", Vector3(1.0, 1.3, 1.7), 0.0, p.y)
 	var spark := OmniLight3D.new()
 	spark.position = p + Vector3(0, 1.2, -0.4)
 	spark.omni_range = 4.0
@@ -1624,6 +1670,10 @@ func _make_fuse_box(c: Vector2i, p: Vector3) -> void:
 	_deco(root, Vector3(0, 0.22, 0.42), Vector3(0.22, 0.16, 0.01), _mat(Color(0.75, 0.6, 0.08))) # placa amarela
 	if wall != Vector2i.ZERO:
 		_deco(root, Vector3(0, 1.1, -0.32), Vector3(0.06, 1.5, 0.06), _mat_baseboard) # conduíte até o teto
+	# quadro de fusíveis do Hyper3D no lugar das peças feitas por código, virado para o cômodo
+	if preload("res://scripts/modelos.gd").existe("quadro_fusiveis"):
+		root.visible = false
+		_trocar_por_modelo(body, "quadro_fusiveis", Vector3(0.8, 0.8, 0.8), rad_to_deg(root.rotation.y), p.y)
 
 
 func sync_state_to(peer: int) -> void:
@@ -2160,3 +2210,125 @@ func throw_bottle(from: Vector3, to: Vector3) -> void:
 		a.finished.connect(a.queue_free)
 		b.queue_free()
 		make_noise(to, 18.0))
+
+
+## Quanto um quadrado parece "cômodo": móveis num raio de 2 (corredor quase não tem).
+func _room_score(c: Vector2i) -> int:
+	var n := 0
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if tile(c + Vector2i(dx, dy)) in "PsmecgbHFK":
+				n += 1
+	return n
+
+
+# --- Texturas fotográficas (da Biblioteca 3D: ambientCG CC0 e imagens do jogo) ---
+
+const BIB := "res://assets/texturas/bib/"
+
+static var _tex_cache := {}
+
+static func _bib(nome: String) -> Texture2D:
+	if nome == "":
+		return null
+	if _tex_cache.has(nome):
+		return _tex_cache[nome]
+	var path := BIB + nome + ".jpg"
+	var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_tex_cache[nome] = t
+	return t
+
+
+## Parede de cada andar: textura de cima, barra de baixo (até 1,1 m) e relevo de reboco.
+## 1º andar: creme com barra verde (corredor de prédio antigo). 2º: reboco claro com barra de
+## concreto (escritório). Último: papel de parede com barra de reboco vinho (cobertura).
+func _wall_mat(i: int) -> Material:
+	var sets := [
+		["parede_creme", "barra_verde", Color(0.95, 0.92, 0.85), Color(0.85, 0.9, 0.85), 0.45, 0.6],
+		["reboco_cor", "concreto_cor", Color(0.82, 0.9, 0.86), Color(0.7, 0.72, 0.7), 0.5, 0.5],
+		["papel_parede", "reboco_cor", Color(0.85, 0.75, 0.65), Color(0.55, 0.28, 0.22), 0.7, 0.5],
+	]
+	var s: Array = sets[mini(i, sets.size() - 1)]
+	var up := _bib(s[0])
+	var low := _bib(s[1])
+	if up == null or low == null:
+		return _tex_mat("parede", FLOORS_DATA.FLOORS[i].wall, 0.55, 3.0)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/parede.gdshader")
+	m.set_shader_parameter("upper_tex", up)
+	m.set_shader_parameter("lower_tex", low)
+	var nrm := _bib("reboco_normal")
+	m.set_shader_parameter("upper_nrm", nrm)
+	m.set_shader_parameter("lower_nrm", _bib("concreto_normal") if s[1] == "concreto_cor" else nrm)
+	m.set_shader_parameter("upper_tint", s[2])
+	m.set_shader_parameter("lower_tint", s[3])
+	m.set_shader_parameter("upper_scale", s[4])
+	m.set_shader_parameter("dirt_tex", _bib("concreto_cor"))
+	m.set_shader_parameter("lower_scale", s[5])
+	return m
+
+
+## Material com uma foto da Biblioteca, repetida pelo mundo (`scale` = repetições por metro).
+static func _photo_mat(nome: String, scale: float, normal := "", tint := Color.WHITE) -> StandardMaterial3D:
+	var tex := _bib(nome)
+	if tex == null:
+		return _dirty_mat(tint * 0.4, 0.5, 2.0)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = tint
+	if normal != "" and _bib(normal):
+		m.normal_enabled = true
+		m.normal_texture = _bib(normal)
+		m.normal_scale = 0.7
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.85
+	return m
+
+
+## Põe um modelo da Biblioteca 3D como enfeite (sem colisão) dentro de `parent`.
+func _extra_model(parent: Node3D, nome: String, tamanho: Vector3, girar: float, local_pos: Vector3) -> void:
+	var m: Node3D = preload("res://scripts/modelos.gd").criar(nome, tamanho, girar)
+	if m:
+		m.position = local_pos
+		parent.add_child(m)
+
+
+## Cadeiras de rodas largadas nos corredores e plantas secas na portaria e no escritório.
+func _place_ambient_models() -> void:
+	var M = preload("res://scripts/modelos.gd")
+	var r := RandomNumberGenerator.new()
+	r.seed = 2718 + floor_idx
+	var placed := 0
+	var tries := 0
+	while placed < 2 and tries < 300 and M.existe("cadeira_rodas"):
+		tries += 1
+		var c := Vector2i(r.randi_range(1, width - 2), r.randi_range(1, height - 2))
+		if tile(c) != "." or _room_score(c) > 0:
+			continue
+		var wall := Vector2i.ZERO
+		for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			if tile(c + d) == "#":
+				wall = d
+		if wall == Vector2i.ZERO:
+			continue
+		var holder := Node3D.new()
+		holder.position = cell_to_world(c) + Vector3(wall.x, 0, wall.y) * 0.35
+		holder.rotation.y = atan2(wall.y, -wall.x) + r.randf_range(-0.4, 0.4) # de lado para a parede, torta
+		level.add_child(holder)
+		_extra_model(holder, "cadeira_rodas", Vector3(0.65, 0.95, 0.9), 0.0, Vector3.ZERO)
+		placed += 1
+	if not M.existe("planta"):
+		return
+	var spots: Array[Vector3] = []
+	if floor_idx == 0:
+		spots = [cell_to_world(Vector2i(1, 10)), cell_to_world(Vector2i(1, 16))]
+	elif floor_idx == 1:
+		spots = [cell_to_world(Vector2i(5, 17)) + Vector3(0.3, 0, 0), cell_to_world(Vector2i(40, 9))]
+	for s in spots:
+		var holder := Node3D.new()
+		holder.position = s + Vector3(-0.3, 0, 0)
+		level.add_child(holder)
+		_extra_model(holder, "planta", Vector3(0.6, 1.0, 0.6), 0.0, Vector3.ZERO)

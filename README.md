@@ -3,7 +3,7 @@
 Jogo de terror co-op para 4 a 6 jogadores, feito no Godot 4.7.
 O monstro se cola nas paredes, dá o susto em quem olha para ele e persegue só essa pessoa. Para se livrar, você faz um amigo olhar também.
 
-Protótipo em blocos cinza (versão 0.8.5): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
+Protótipo em blocos cinza (versão 0.8.6): rede, fusíveis, monstro em 3D, armários, configurações e clima de terror já funcionam.
 
 ## O que já tem
 
@@ -31,6 +31,11 @@ Protótipo em blocos cinza (versão 0.8.5): rede, fusíveis, monstro em 3D, arm�
 - Ideias do The Outlast Trials: frestas na parede (passa de lado) e buracos (passa agachado) com **E**, que só os jogadores usam (o monstro dá a volta); barulho atrai o monstro (correr, porta, garrafa); **G** joga uma garrafa que quebra e o manda investigar; ele investiga barulhos e, se te VIR entrar no armário, abre e te puxa. Teste: `tests/outlast_test.gd`.
 - Ideias do Devour: quem é pego vira um **rato** (pequeno e rápido, o monstro ignora). Um amigo pega o rato no colo (**E**), leva até a **cama elétrica** do andar (uma por andar) e liga: em 7 s a pessoa volta, mas o choque faz barulho e chama o monstro. Se todos virarem rato, o grupo perde. A cada item achado o monstro fica mais bravo (mais rápido, grito e luzes apagando). Jogando sozinho (modo teste), o rato volta sozinho. Teste: `tests/devour_test.gd`.
 - Caixas de fusível viraram armários elétricos de metal com porta, alça, placa de perigo e conduíte.
+- Texturas fotográficas da Biblioteca 3D (ambientCG CC0 e imagens do jogo) em todo o prédio, com um shader leve de parede (`shaders/parede.gdshader`): 1º andar creme com barra verde e piso de cerâmica; 2º reboco com barra de concreto e granilite; último papel de parede com barra vinho e taco. Portaria de granilite; rua com asfalto, calçada e pastilhas.
+- Portas abrem para dentro do cômodo, com a dobradiça na face da parede (antes sumiam dentro da parede).
+- Modelos novos: cama elétrica, quadro de fusíveis e fusível (Hyper3D) e TV, rádio, telefone, cômoda, criado-mudo, armário de aço, lixeira, plantas e cadeira de rodas (Biblioteca 3D).
+- Menu inicial novo, com a foto da rua à noite.
+- Testes podem usar outra porta: `MARCADO_PORTA=7799`.
 - Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.

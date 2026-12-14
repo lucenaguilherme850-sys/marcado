@@ -8,7 +8,7 @@ signal connection_failed(reason: String)
 signal connected
 signal server_closed
 
-const VERSION := "0.8.5"
+const VERSION := "0.8.6"
 const DEFAULT_PORT := 7777
 const MIN_PLAYERS := 4
 const MAX_PLAYERS := 6
@@ -31,6 +31,9 @@ func _ready() -> void:
 
 
 func host(port: int = DEFAULT_PORT) -> Error:
+	# testes automáticos podem usar outra porta (MARCADO_PORTA), para não brigar com um jogo aberto
+	if OS.get_environment("MARCADO_PORTA") != "":
+		port = int(OS.get_environment("MARCADO_PORTA"))
 	var peer := ENetMultiplayerPeer.new()
 	# O anfitrião conta como 1 jogador, então aceita MAX_PLAYERS - 1 clientes.
 	var err := peer.create_server(port, MAX_PLAYERS - 1)

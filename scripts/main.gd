@@ -191,80 +191,220 @@ func _start_match() -> void:
 # --- Interface (feita por código) ---
 
 func _build_menu() -> void:
+	# Tela inicial com cara de jogo: foto da rua do prédio à noite (escurecida e mexendo devagar),
+	# título grande que pisca como lâmpada velha, menu à esquerda e campos num painel escuro.
 	_menu = Control.new()
 	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu.theme = _menu_theme()
 	add_child(_menu)
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.04, 0.05)
+	bg.color = Color(0.02, 0.02, 0.025)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_menu.add_child(bg)
+	var photo_path := "res://assets/texturas/bib/fundo_rua_chuva.jpg"
+	if ResourceLoader.exists(photo_path):
+		var photo := TextureRect.new()
+		photo.texture = load(photo_path)
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		photo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		photo.modulate = Color(0.32, 0.34, 0.42) # noite azulada
+		photo.pivot_offset = Vector2(640, 360)
+		_menu.add_child(photo)
+		# zoom bem lento, de um lado para o outro (respirando)
+		var tw := photo.create_tween().set_loops()
+		tw.tween_property(photo, "scale", Vector2(1.08, 1.08), 18.0).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(photo, "position", Vector2(-40, -10), 18.0).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(photo, "scale", Vector2(1.0, 1.0), 18.0).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(photo, "position", Vector2.ZERO, 18.0).set_trans(Tween.TRANS_SINE)
+	# escurece o lado esquerdo (onde fica o menu) e as bordas
+	var shade := TextureRect.new()
+	shade.texture = _menu_gradient()
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(shade)
 
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-160, -170)
-	box.custom_minimum_size = Vector2(320, 0)
-	box.add_theme_constant_override("separation", 10)
-	_menu.add_child(box)
+	var left := VBoxContainer.new()
+	left.position = Vector2(80, 70)
+	left.custom_minimum_size = Vector2(420, 0)
+	left.add_theme_constant_override("separation", 6)
+	_menu.add_child(left)
 
 	var title := Label.new()
 	title.text = "MARCADO"
-	title.add_theme_font_size_override("font_size", 48)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	title.add_theme_font_size_override("font_size", 96)
+	title.add_theme_color_override("font_color", Color(0.88, 0.84, 0.76))
+	title.add_theme_color_override("font_shadow_color", Color(0.5, 0.02, 0.02, 0.8))
+	title.add_theme_constant_override("shadow_offset_x", 3)
+	title.add_theme_constant_override("shadow_offset_y", 3)
+	left.add_child(title)
+	# pisca de vez em quando, como lâmpada de corredor
+	var flick := title.create_tween().set_loops()
+	flick.tween_interval(3.2)
+	flick.tween_property(title, "modulate:a", 0.25, 0.05)
+	flick.tween_property(title, "modulate:a", 1.0, 0.05)
+	flick.tween_interval(0.12)
+	flick.tween_property(title, "modulate:a", 0.4, 0.04)
+	flick.tween_property(title, "modulate:a", 1.0, 0.08)
 
 	var sub := Label.new()
-	sub.text = "protótipo - versão %s" % Net.VERSION
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.modulate = Color(1, 1, 1, 0.5)
-	box.add_child(sub)
+	sub.text = "EDIFÍCIO SANTA LUZIA  ·  TERROR CO-OP PARA 4 A 6"
+	sub.add_theme_font_size_override("font_size", 15)
+	sub.add_theme_color_override("font_color", Color(0.75, 0.2, 0.15))
+	left.add_child(sub)
 
 	var lore := preload("res://scripts/lore.gd")
 	var ad := Label.new()
 	ad.text = "%s\n%s" % [lore.AD_TITLE, lore.AD_TEXT]
 	ad.autowrap_mode = TextServer.AUTOWRAP_WORD
-	ad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ad.add_theme_font_size_override("font_size", 12)
-	ad.modulate = Color(0.85, 0.8, 0.6, 0.7)
-	box.add_child(ad)
+	ad.custom_minimum_size = Vector2(420, 0)
+	ad.add_theme_font_size_override("font_size", 13)
+	ad.modulate = Color(0.85, 0.8, 0.65, 0.65)
+	left.add_child(ad)
+	left.add_child(_spacer(18))
 
-	_name_edit = LineEdit.new()
-	_name_edit.placeholder_text = "Seu nome"
-	box.add_child(_name_edit)
-
-	var host_btn := Button.new()
-	host_btn.text = "Hospedar partida"
+	var host_btn := _menu_button("HOSPEDAR PARTIDA")
 	host_btn.pressed.connect(_on_host_pressed)
-	box.add_child(host_btn)
-
-	_ip_edit = LineEdit.new()
-	_ip_edit.placeholder_text = "IP do anfitrião (vazio = 127.0.0.1)"
-	box.add_child(_ip_edit)
-
-	var join_btn := Button.new()
-	join_btn.text = "Entrar"
+	left.add_child(host_btn)
+	var join_btn := _menu_button("ENTRAR NUMA PARTIDA")
 	join_btn.pressed.connect(_on_join_pressed)
-	box.add_child(join_btn)
+	left.add_child(join_btn)
+	var howto := _menu_button("COMO JOGAR")
+	howto.pressed.connect(_open_howto)
+	left.add_child(howto)
+	var gear := _menu_button("CONFIGURAÇÕES")
+	gear.pressed.connect(_open_settings)
+	left.add_child(gear)
+	var quit_btn := _menu_button("SAIR")
+	quit_btn.pressed.connect(func(): get_tree().quit())
+	left.add_child(quit_btn)
 
+	# painel dos dados do jogador (à direita, embaixo)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.position = Vector2(-440, -250)
+	panel.custom_minimum_size = Vector2(380, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.02, 0.03, 0.78)
+	sb.border_color = Color(0.45, 0.08, 0.06, 0.8)
+	sb.border_width_left = 3
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	panel.add_theme_stylebox_override("panel", sb)
+	_menu.add_child(panel)
+	var form := VBoxContainer.new()
+	form.add_theme_constant_override("separation", 8)
+	panel.add_child(form)
+	var l1 := Label.new()
+	l1.text = "SEU NOME"
+	l1.add_theme_font_size_override("font_size", 12)
+	l1.modulate = Color(1, 1, 1, 0.6)
+	form.add_child(l1)
+	_name_edit = LineEdit.new()
+	_name_edit.placeholder_text = "Eletricista"
+	form.add_child(_name_edit)
+	var l2 := Label.new()
+	l2.text = "IP DO ANFITRIÃO (para entrar)"
+	l2.add_theme_font_size_override("font_size", 12)
+	l2.modulate = Color(1, 1, 1, 0.6)
+	form.add_child(l2)
+	_ip_edit = LineEdit.new()
+	_ip_edit.placeholder_text = "vazio = 127.0.0.1"
+	form.add_child(_ip_edit)
 	_solo_check = CheckBox.new()
 	_solo_check.text = "Modo teste (começar com menos de 4)"
-	box.add_child(_solo_check)
-
-	var howto := Button.new()
-	howto.text = "Como jogar"
-	howto.pressed.connect(_open_howto)
-	box.add_child(howto)
-
-	var gear := Button.new()
-	gear.text = "Configurações (teclas e mouse)"
-	gear.icon = _gear_icon()
-	gear.pressed.connect(_open_settings)
-	box.add_child(gear)
-
+	form.add_child(_solo_check)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_status.modulate = Color(1, 0.6, 0.5)
-	box.add_child(_status)
+	form.add_child(_status)
+
+	var ver := Label.new()
+	ver.text = "versão %s  ·  protótipo" % Net.VERSION
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver.position = Vector2(80, -40)
+	ver.add_theme_font_size_override("font_size", 12)
+	ver.modulate = Color(1, 1, 1, 0.35)
+	_menu.add_child(ver)
+
+	# entra devagar, saindo do preto
+	_menu.modulate = Color(1, 1, 1, 0)
+	_menu.create_tween().tween_property(_menu, "modulate:a", 1.0, 1.2)
+
+
+func _spacer(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	return c
+
+
+## Botão do menu: texto grande sem caixa; ao passar o mouse acende e ganha um traço vermelho.
+func _menu_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(380, 46)
+	b.add_theme_font_size_override("font_size", 22)
+	b.mouse_entered.connect(func():
+		var a := AudioStreamPlayer.new()
+		a.stream = preload("res://scripts/sfx.gd").get_sound("step")
+		a.volume_db = -18.0
+		a.pitch_scale = 1.6
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free))
+	return b
+
+
+func _menu_theme() -> Theme:
+	var t := Theme.new()
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0, 0, 0, 0)
+	normal.content_margin_left = 14
+	var hover := StyleBoxFlat.new()
+	hover.bg_color = Color(0.35, 0.03, 0.02, 0.35)
+	hover.border_color = Color(0.85, 0.12, 0.08)
+	hover.border_width_left = 4
+	hover.content_margin_left = 22
+	var pressed := hover.duplicate()
+	pressed.bg_color = Color(0.5, 0.05, 0.03, 0.5)
+	for s in ["normal", "focus"]:
+		t.set_stylebox(s, "Button", normal)
+	t.set_stylebox("hover", "Button", hover)
+	t.set_stylebox("pressed", "Button", pressed)
+	t.set_color("font_color", "Button", Color(0.82, 0.8, 0.75))
+	t.set_color("font_hover_color", "Button", Color(1, 0.95, 0.9))
+	t.set_color("font_pressed_color", "Button", Color(1, 0.6, 0.5))
+	var edit := StyleBoxFlat.new()
+	edit.bg_color = Color(0.08, 0.08, 0.09, 0.9)
+	edit.border_color = Color(0.3, 0.3, 0.32)
+	edit.border_width_bottom = 2
+	edit.content_margin_left = 10
+	edit.content_margin_top = 6
+	edit.content_margin_bottom = 6
+	t.set_stylebox("normal", "LineEdit", edit)
+	var edit_focus := edit.duplicate()
+	edit_focus.border_color = Color(0.85, 0.12, 0.08)
+	t.set_stylebox("focus", "LineEdit", edit_focus)
+	return t
+
+
+## Degradê preto da esquerda para a direita (o menu fica legível em cima da foto).
+func _menu_gradient() -> Texture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.92))
+	g.set_color(1, Color(0, 0, 0, 0.15))
+	g.add_point(0.45, Color(0, 0, 0, 0.6))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	return gt
 
 
 func _build_lobby_overlay() -> void:
