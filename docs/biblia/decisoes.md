@@ -9,3 +9,4 @@
 | 2026-12-14 | Dona Celina descartada. Contratante = opção B: envelope com dinheiro e a voz ao telefone, que é o próprio vilão. O vilão muda com a lore nova. |
 | 2026-12-14 | Voz masculina; o Codex grava as narrações. |
 | 2026-12-14 | Ferramentas de vídeo grátis: combinação sugerida (Veo 3 + Hailuo + Speechma + DaVinci) NÃO aprovada ("por enquanto não"). |
+| 2026-12-14 | Vilão: quer mais pessoas para sacrificar num ritual; em certo ponto toma algo ou fecha pacto com um demônio, fica possuído e persegue mais. Detalhes (Otávio, ritual de 4, pacto no fim do 3º andar) são proposta do Claude. |
