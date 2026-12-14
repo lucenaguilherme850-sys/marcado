@@ -185,7 +185,17 @@ func _faces() -> Array:
 
 
 func _face_center(c: Vector2i, d: Vector2i, y: float) -> Vector3:
-	return w.cell_to_world(c) + Vector3(d.x, 0, d.y) * (cell / 2.0) + Vector3(0, y, 0)
+	return w.cell_to_world(c) + Vector3(d.x, 0, d.y) * w.FACE + Vector3(0, y, 0)
+
+
+## Quanto a face de parede (quadrado c, parede em d) passa (+) ou falta (-) da borda do
+## quadrado no lado `side`: canto de dentro avança até a outra parede; ponta de parede acaba antes.
+func _side_ext(c: Vector2i, d: Vector2i, side: Vector2i) -> float:
+	if w.is_solid_tile(c + side):
+		return w.INSET
+	if not w.is_solid_tile(c + d + side):
+		return -w.INSET
+	return 0.0
 
 
 # --- Peças ---
@@ -196,8 +206,13 @@ func _moldings() -> void:
 		var c: Vector2i = f[0]
 		var d: Vector2i = f[1]
 		var n := -Vector3(d.x, 0, d.y)
-		_wall_box("base", _face_center(c, d, 0.07), n, Vector3(cell + 0.06, 0.14, 0.03), 0.017)
-		_wall_box("crown", _face_center(c, d, wall_h - 0.06), n, Vector3(cell + 0.1, 0.12, 0.06), 0.032)
+		var side := Vector2i(absi(d.y), absi(d.x))
+		var e0 := _side_ext(c, d, -side)
+		var e1 := _side_ext(c, d, side)
+		var shift := Vector3(side.x, 0, side.y) * ((e1 - e0) / 2.0)
+		var length := cell + e0 + e1
+		_wall_box("base", _face_center(c, d, 0.07) + shift, n, Vector3(length + 0.02, 0.14, 0.03), 0.017)
+		_wall_box("crown", _face_center(c, d, wall_h - 0.06) + shift, n, Vector3(length + 0.04, 0.12, 0.06), 0.032)
 
 
 ## Vigas de concreto atravessando o teto a cada 12 m, com pilastras onde encontram as paredes.
@@ -214,7 +229,7 @@ func _beams() -> void:
 				continue
 			for dy in [-1, 1]:
 				if w.tile(a + Vector2i(0, dy)) == "#" and w.tile(b + Vector2i(0, dy)) == "#" and not w.is_window(a + Vector2i(0, dy)) and not w.is_window(b + Vector2i(0, dy)):
-					var center := Vector3(X, wall_h / 2.0, y * cell + cell / 2.0 + dy * cell / 2.0)
+					var center := Vector3(X, wall_h / 2.0, y * cell + cell / 2.0 + dy * w.FACE)
 					if not _near_avoid(center, 0.9):
 						_wall_box("wall", center, Vector3(0, 0, -dy), Vector3(0.5, wall_h, 0.12), 0.06)
 
@@ -290,8 +305,9 @@ func _runs(d: Vector2i, min_len: int) -> Array:
 					var c1 := Vector2i(i - 1, line) if horizontal else Vector2i(line, i - 1)
 					var dv := Vector3(d.x, 0, d.y)
 					var along := Vector3(1, 0, 0) if horizontal else Vector3(0, 0, 1)
-					var a: Vector3 = w.cell_to_world(c0) + dv * (cell / 2.0) - along * (cell / 2.0)
-					var b: Vector3 = w.cell_to_world(c1) + dv * (cell / 2.0) + along * (cell / 2.0)
+					var step := Vector2i(1, 0) if horizontal else Vector2i(0, 1)
+					var a: Vector3 = w.cell_to_world(c0) + dv * w.FACE - along * (cell / 2.0 + _side_ext(c0, d, -step))
+					var b: Vector3 = w.cell_to_world(c1) + dv * w.FACE + along * (cell / 2.0 + _side_ext(c1, d, step))
 					out.append([a, b, -dv])
 				start = -1
 	return out
@@ -305,7 +321,7 @@ func _risers() -> void:
 			if not _free_floor(c) or w.tile(c) == "S" or (x * 3 + y * 5) % 7 != 0:
 				continue
 			if w.tile(c + Vector2i(0, -1)) == "#" and w.tile(c + Vector2i(-1, 0)) == "#":
-				var p: Vector3 = w.cell_to_world(c) + Vector3(-cell / 2.0 + 0.12, 0, -cell / 2.0 + 0.12)
+				var p: Vector3 = w.cell_to_world(c) + Vector3(-w.FACE + 0.12, 0, -w.FACE + 0.12)
 				if not _near_avoid(p, 0.8):
 					_tube("pipe", p, p + Vector3(0, wall_h, 0), 0.055)
 
@@ -447,7 +463,7 @@ func _switches() -> void:
 					continue
 				var n := Vector3(d.x, 0, d.y)
 				var perp := Vector3(-n.z, 0, n.x)
-				var center: Vector3 = w.cell_to_world(c) + n * (cell / 2.0) + perp * 0.62 + Vector3(0, 1.15, 0)
+				var center: Vector3 = w.cell_to_world(c) + n * (w.WALL_T / 2.0) + perp * 0.62 + Vector3(0, 1.15, 0)
 				_wall_box("plate", center, n, Vector3(0.08, 0.12, 0.015), 0.008)
 	var k := 0
 	for f in _faces():
@@ -536,7 +552,7 @@ func _cobwebs() -> void:
 				var a: Vector2i = d[0]
 				var b: Vector2i = d[1]
 				if w.tile(c + a) == "#" and w.tile(c + b) == "#":
-					var corner: Vector3 = w.cell_to_world(c) + Vector3(b.x, 0, a.y) * (cell / 2.0) + Vector3(0, wall_h, 0)
+					var corner: Vector3 = w.cell_to_world(c) + Vector3(b.x, 0, a.y) * w.FACE + Vector3(0, wall_h, 0)
 					# quadrado inclinado de 45 graus ligando as duas paredes e o teto
 					var inward := -Vector3(b.x, 0, a.y).normalized()
 					var size := 0.8

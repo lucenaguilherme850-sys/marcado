@@ -184,6 +184,7 @@ func _process(delta: float) -> bool:
 			p.global_position = cl.exit
 			p._aim_closet = 0
 			p._aim_fuse = -1
+			p._aim_door = -1 # sobra do quadro anterior (paredes finas deixam portas à vista)
 			p._interact()
 			check(p.is_hidden, "jogador entrou no armário")
 			m.position = cl.exit + Vector3(0.6, 0, 0)
@@ -209,6 +210,7 @@ func _process(delta: float) -> bool:
 			p.global_position = w.note_nodes[3].global_position
 			p._aim_closet = -1
 			p._aim_fuse = -1
+			p._aim_door = -1 # sobra do quadro anterior (paredes finas deixam portas à vista)
 			p._aim_note = 3
 			p._interact()
 			check(p.hud.note_open() and p.notes_seen[3] == 0, "ler o 1º bilhete abre o capítulo 1")
