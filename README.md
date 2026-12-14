@@ -95,3 +95,4 @@ Cada instância imprime uma linha `[TESTE]` com quantos jogadores viu e se a par
 - Pegar um item exige outro jogador (que não seja rato) a até 6 m da caixa; jogando sozinho não precisa.
 - Recomeçar com **R** devolve a forma humana a todos.
 - Balanceamento: monstro nunca passa de 5,1 m/s na perseguição (sprint = 5,6 m/s, estamina de 6 s), luz roxa precisa de 0,6 s para atordoar e dura ~3 s de carga (recarrega em ~25 s), monstro anda mais e fica menos tempo parado na parede.
+- Pé-direito de 2,7 m (era 3,0). Algumas geladeiras viraram cozinha (pia e fogão, letra `f`) e, no 1º andar, algumas estantes viraram banheiro (vaso e pia, letra `w`).
