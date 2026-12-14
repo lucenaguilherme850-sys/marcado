@@ -444,7 +444,7 @@ func _open_howto() -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	text.add_theme_font_size_override("font_size", 18)
 	text.text = "\n".join([
-		"OBJETIVO: vocês são eletricistas. Achem os itens amarelos (fusíveis) nas caixas de cada andar, levem TODOS ao elevador e subam até o último andar para escapar.",
+		"OBJETIVO: vocês são eletricistas. São 6 andares. Nos três primeiros, achem os itens amarelos nas caixas; nos três últimos, cumpram a tarefa em equipe (segurando E nas estações). Entrem TODOS no elevador e subam até o último andar para escapar.",
 		"",
 		"O MONSTRO: ele fica grudado nas paredes. Se você OLHAR para ele, ele marca você e corre atrás só de você.",
 		"",

@@ -428,6 +428,7 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 	# encosta na parede (sem atravessar): o centro anda até sobrar 4 cm entre o móvel e a parede
 	var shift := Vector3(wall.x, 0, wall.y) * maxf(0.0, FACE - depth / 2.0 - 0.04)
 	p += shift
+	var metal_dark := _mat_baseboard
 	var root: StaticBody3D
 	match kind:
 		0: # sofá
@@ -458,13 +459,34 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 			_deco(root, Vector3(0, 0.46, 0), Vector3(1.34, 0.04, 0.64), _mat_wood)
 			_deco(root, Vector3(-0.35, 0.49, 0), Vector3(0.45, 0.04, 0.4), _mat_linen) # pia
 			_deco(root, Vector3(-0.35, 0.7, -0.22), Vector3(0.04, 0.3, 0.04), _mat_linen) # torneira
-			_deco(root, Vector3(0.35, 0.49, 0), Vector3(0.45, 0.04, 0.4), _mat_prop) # fogão
+			_deco(root, Vector3(0.35, 0.49, 0), Vector3(0.45, 0.04, 0.4), _mat_baseboard) # fogão
+			for bx in [0.25, 0.45]:
+				for bz in [-0.1, 0.1]:
+					_deco(root, Vector3(bx, 0.52, bz), Vector3(0.11, 0.02, 0.11), metal_dark) # bocas
+			var tiles := _photo_mat("pastilha_fachada", 2.5)
+			_deco(root, Vector3(0, 0.82, -0.31), Vector3(1.34, 0.66, 0.02), tiles) # azulejo atrás da pia
+			_deco(root, Vector3(-0.35, 0.515, 0), Vector3(0.36, 0.015, 0.3), metal_dark) # cuba
+			_deco(root, Vector3(-0.35, 0.84, -0.14), Vector3(0.04, 0.03, 0.18), _mat_linen) # bica
+			_deco(root, Vector3(0.3, -0.1, 0.305), Vector3(0.46, 0.55, 0.012), metal_dark) # porta do forno
+			_deco(root, Vector3(-0.3, -0.05, 0.31), Vector3(0.02, 0.6, 0.012), metal_dark) # fresta do armário
+			_deco(root, Vector3(0.35, 0.57, -0.1), Vector3(0.2, 0.12, 0.2), metal_dark) # panela
+			_deco(root, Vector3(0.0, 0.52, 0.12), Vector3(0.18, 0.02, 0.18), _mat_linen) # prato sujo
 		6: # banheiro: vaso, caixa acoplada e pia de coluna
 			root = _solid(p + Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 0.7))
 			_deco(root, Vector3(-0.3, -0.1, 0.0), Vector3(0.4, 0.4, 0.55), _mat_linen) # vaso
 			_deco(root, Vector3(-0.3, 0.2, -0.25), Vector3(0.4, 0.4, 0.15), _mat_linen) # caixa
 			_deco(root, Vector3(0.3, 0.0, -0.1), Vector3(0.12, 0.6, 0.12), _mat_linen) # coluna da pia
 			_deco(root, Vector3(0.3, 0.33, -0.1), Vector3(0.45, 0.12, 0.35), _mat_linen) # pia
+			var tiles := _photo_mat("pastilha_fachada", 2.5)
+			_deco(root, Vector3(0, 0.3, -0.345), Vector3(1.1, 1.5, 0.015), tiles) # azulejo
+			_deco(root, Vector3(-0.3, 0.11, 0.05), Vector3(0.36, 0.03, 0.42), _mat_wood) # assento
+			_deco(root, Vector3(-0.3, 0.75, -0.3), Vector3(0.32, 0.22, 0.1), _mat_linen) # caixa de descarga alta
+			_deco(root, Vector3(-0.3, 0.52, -0.31), Vector3(0.035, 0.3, 0.035), metal_dark) # cano
+			_deco(root, Vector3(-0.17, 0.5, -0.26), Vector3(0.012, 0.3, 0.012), metal_dark) # corrente
+			_deco(root, Vector3(0.3, 0.4, -0.1), Vector3(0.3, 0.02, 0.22), metal_dark) # cuba
+			_deco(root, Vector3(0.3, 0.46, -0.24), Vector3(0.035, 0.12, 0.035), metal_dark) # torneira
+			_deco(root, Vector3(0.3, 0.9, -0.325), Vector3(0.34, 0.46, 0.02), _mat(Color(0.35, 0.42, 0.45))) # espelho
+			_deco(root, Vector3(0.53, 0.35, -0.31), Vector3(0.12, 0.45, 0.04), _mat_fabric) # toalha
 		_: # cama velha
 			root = _solid(p + Vector3(0, 0.25, 0), Vector3(0.95, 0.5, 1.4))
 			_deco(root, Vector3(0, -0.1, 0), Vector3(0.95, 0.25, 1.4), _mat_wood)
