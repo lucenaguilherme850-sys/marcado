@@ -84,6 +84,8 @@ var _look_timer := 0.0
 var _last_look_kind := -1
 var _shake := 0.0
 var _aim_fuse := -1
+var _aim_station := 0
+var _held_station := 0
 var _aim_closet := -1
 var _aim_note := -1
 var _aim_inspect := ""
@@ -300,6 +302,9 @@ func _interact() -> void:
 		_read_note(w, _aim_note)
 	elif hud and hud.note_open():
 		hud.hide_note()
+	elif _aim_station > 0:
+		_held_station = _aim_station
+		w.tasks.press.rpc_id(1, _aim_station)
 	elif _aim_fuse >= 0:
 		w.request_fuse.rpc_id(1, _aim_fuse)
 	elif _aim_closet >= 0:
@@ -528,6 +533,12 @@ func _look_kind() -> int:
 ## Mostra "E - pegar fusível" quando a mira está num fusível perto.
 func _update_aim() -> void:
 	_aim_fuse = -1
+	_aim_station = 0
+	var ws := _world()
+	if _held_station > 0 and (not Input.is_action_pressed("interact") or is_rat or is_hidden or dying):
+		_held_station = 0
+		if ws:
+			ws.tasks.release.rpc_id(1)
 	_aim_closet = -1
 	_aim_note = -1
 	_aim_inspect = ""
@@ -553,6 +564,8 @@ func _update_aim() -> void:
 		var idx: int = hit.collider.get_meta("fuse_index")
 		if w and not w.fuses_taken[idx] and w.ended == "":
 			_aim_fuse = idx
+	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("station") and not is_rat:
+		_aim_station = hit.collider.get_meta("station")
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("bed"):
 		_aim_bed = true
 	elif not hit.is_empty() and hit.collider != self and hit.collider.get("is_rat") == true and not is_rat:
@@ -570,7 +583,9 @@ func _update_aim() -> void:
 	elif not hit.is_empty() and hit.collider is Area3D and hit.collider.has_meta("closet_index"):
 		_aim_closet = hit.collider.get_meta("closet_index")
 	if hud:
-		if _aim_bed:
+		if ws and (_held_station > 0 or _aim_station > 0):
+			hud.set_prompt(ws.tasks.prompt(_held_station if _held_station > 0 else _aim_station, key, _held_station > 0))
+		elif _aim_bed:
 			hud.set_prompt(_bed_prompt(key))
 		elif _aim_rat != 0:
 			hud.set_prompt("%s  pegar o rato (%s)" % [key, Net.players.get(_aim_rat, "amigo")])

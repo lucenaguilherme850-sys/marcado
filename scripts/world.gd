@@ -88,6 +88,7 @@ var _rng := RandomNumberGenerator.new()
 var _mat_wall: Material = _dirty_mat(Color(0.46, 0.44, 0.38), 0.55, 3.0)
 var _mat_floor: Material = _dirty_mat(Color(0.24, 0.22, 0.2), 0.6, 1.5)
 var _mat_ceiling: Material = _dirty_mat(Color(0.3, 0.29, 0.27), 0.5, 2.0)
+var tasks: Node3D # tarefas em equipe (scripts/tasks.gd)
 var _lights: Array[OmniLight3D] = []
 var _ambient_timer := 8.0
 var _ambient_variants: Dictionary = {}
@@ -105,6 +106,10 @@ var _mat_baseboard := _mat(Color(0.1, 0.085, 0.07))
 
 func _init() -> void:
 	name = "World"
+	tasks = preload("res://scripts/tasks.gd").new()
+	tasks.name = "Tasks"
+	tasks.world = self
+	add_child(tasks)
 	players_root = Node3D.new()
 	players_root.name = "Players"
 	add_child(players_root)
@@ -176,8 +181,8 @@ func _load_floor(i: int) -> void:
 	_dead_lights = data.dead_lights
 	_light_color = data.light
 	_mat_wall = _wall_mat(i)
-	_mat_floor = _photo_mat(["piso_ceramica", "granilite_cor", "taco_madeira"][i], 0.35 if i != 1 else 0.4, "granilite_normal" if i == 1 else "", Color(0.85, 0.85, 0.82))
-	_mat_ceiling = _photo_mat(["reboco_cor", "concreto_cor", "reboco_cor"][i], 0.4, ["reboco_normal", "concreto_normal", "reboco_normal"][i], [Color(0.75, 0.73, 0.68), Color(0.7, 0.72, 0.7), Color(0.6, 0.55, 0.5)][i])
+	_mat_floor = _photo_mat(["piso_ceramica", "granilite_cor", "taco_madeira"][i % 3], 0.35 if i % 3 != 1 else 0.4, "granilite_normal" if i % 3 == 1 else "", Color(0.85, 0.85, 0.82))
+	_mat_ceiling = _photo_mat(["reboco_cor", "concreto_cor", "reboco_cor"][i % 3], 0.4, ["reboco_normal", "concreto_normal", "reboco_normal"][i % 3], [Color(0.75, 0.73, 0.68), Color(0.7, 0.72, 0.7), Color(0.6, 0.55, 0.5)][i % 3])
 	if _env:
 		_env.fog_density = data.fog
 	fuses_taken = []
@@ -187,6 +192,7 @@ func _load_floor(i: int) -> void:
 	if exterior:
 		exterior.set_floor(i)
 	_parse_map(data.map)
+	tasks.setup(data)
 	_build_level()
 	_build_nav()
 	_build_notes()
@@ -1046,6 +1052,8 @@ func _build_level() -> void:
 					_hall_cells.append(c)
 				"P", "s", "m", "e", "c", "g", "b", "f", "w":
 					_make_prop(c, p, tile(c))
+				"1", "2", "3", "4", "5":
+					tasks.make_station(int(tile(c)), p)
 				"K":
 					_make_bed(c, p)
 				"F":
@@ -1421,6 +1429,7 @@ func start_round(reset_captures := true) -> void:
 	fuses_taken = []
 	for k in fuse_count:
 		fuses_taken.append(false)
+	tasks.reset()
 	if reset_captures:
 		captures = 0
 	ended = ""
@@ -1848,7 +1857,7 @@ func _apply_state(floor_number: int, fuses: Array, cells: Array, caps: int, end_
 	round_running = running
 	for i in fuse_count:
 		fuse_nodes[i].position = fuse_candidates[int(fuse_cells[i]) % fuse_candidates.size()]
-		fuse_nodes[i].visible = running and not fuses_taken[i]
+		fuse_nodes[i].visible = running and not fuses_taken[i] and tasks.kind == ""
 	var found := fuses_taken.count(true)
 	_update_elevator(found == fuse_count)
 	_set_floor_lit(found == fuse_count and running)
@@ -1869,7 +1878,7 @@ func _announce(text: String) -> void:
 func request_fuse(index: int) -> void:
 	if not _is_host() or ended != "" or not round_running:
 		return
-	if index < 0 or index >= fuse_count or fuses_taken[index]:
+	if tasks.kind != "" or index < 0 or index >= fuse_count or fuses_taken[index]:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	var p := get_player(sender if sender != 0 else 1)
@@ -1878,12 +1887,16 @@ func request_fuse(index: int) -> void:
 	if not _fuse_has_helper(p, fuse_nodes[index].global_position):
 		_announce.rpc("A caixa é pesada: precisa de um amigo ao lado para ajudar a abrir.")
 		return
+	_fuse_sound.rpc(index)
+	_item_done(index, "%s achou um %s" % [Net.players.get(p.name.to_int(), "Alguém"), FLOORS_DATA.FLOORS[floor_idx].item])
+
+
+## Um item do andar (fusível pego ou etapa de tarefa) ficou pronto. Só o anfitrião chama.
+func _item_done(index: int, what: String) -> void:
 	fuses_taken[index] = true
 	_apply_state.rpc(floor_idx, fuses_taken, fuse_cells, captures, ended, round_running)
-	_fuse_sound.rpc(index)
 	var found: int = fuses_taken.count(true)
-	var item: String = FLOORS_DATA.FLOORS[floor_idx].item
-	_announce.rpc("%s achou um %s (%d/%d)" % [Net.players.get(p.name.to_int(), "Alguém"), item, found, fuse_count])
+	_announce.rpc("%s (%d/%d)" % [what, found, fuse_count])
 	if found < fuse_count:
 		monster.enrage(float(found) / fuse_count) # como no Devour: a cada item ele fica mais bravo
 		_rage_fx.rpc()
@@ -2373,7 +2386,7 @@ func _wall_mat(i: int) -> Material:
 		["reboco_cor", "concreto_cor", Color(0.82, 0.9, 0.86), Color(0.7, 0.72, 0.7), 0.5, 0.5],
 		["papel_parede", "reboco_cor", Color(0.85, 0.75, 0.65), Color(0.55, 0.28, 0.22), 0.7, 0.5],
 	]
-	var s: Array = sets[mini(i, sets.size() - 1)]
+	var s: Array = sets[i % sets.size()]
 	var up := _bib(s[0])
 	var low := _bib(s[1])
 	if up == null or low == null:

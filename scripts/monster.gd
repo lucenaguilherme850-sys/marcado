@@ -481,7 +481,7 @@ func _stunned_fx() -> void:
 
 ## Andar atual (0, 1, 2): quanto mais alto, mais rápido e mais atento o monstro fica.
 func _floor() -> int:
-	return world.floor_idx if world else 0
+	return mini(world.floor_idx, 2) if world else 0 # acima do 3º andar não acelera mais
 
 
 func _floor_factor(per_floor: float) -> float:

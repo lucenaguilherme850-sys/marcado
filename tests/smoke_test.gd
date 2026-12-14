@@ -267,8 +267,8 @@ func _process(delta: float) -> bool:
 				check(w.fuse_count == 4 and w.fuses_taken.count(true) == 0, "2º andar tem 4 disjuntores novos")
 				check(w.world_to_cell(p.global_position) in w._exit_cells and w._elev_open, "jogador continua na cabine e as portas abriram no 2º andar")
 				check(w.round_running and w.monster.state == 1, "monstro solto no 2º andar")
-				w._load_floor(2)
-				w.fuses_taken = [true, true, true]
+				w._load_floor(5) # último andar
+				w.fuses_taken = [true, true]
 				w.ended = ""
 				w.round_running = true
 				w.monster.marked_peer = 0

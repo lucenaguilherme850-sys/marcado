@@ -9,7 +9,7 @@ extends RefCounted
 ## Nenhuma peça fica no mesmo plano de outra (sem "listras" de z-fighting).
 
 const CHUNK := Vector2(35.0, 21.0) # tamanho de cada pedaço do mapa, em metros
-const OPEN := ".SLXPsmecgbfwFH" # quadrados que não são parede
+const OPEN := ".SLXPsmecgbfwFH12345" # quadrados que não são parede
 const FLOOR := ".SLX" # chão livre (sem móvel encostado)
 
 var w: Node3D
@@ -51,7 +51,7 @@ func _run() -> void:
 
 
 func _make_mats() -> void:
-	var f: int = w.floor_idx
+	var f: int = w.floor_idx % 3
 	mats.base = _m(Color(0.09, 0.075, 0.06), 0.9)
 	mats.crown = w._mat_ceiling
 	mats.wall = w._mat_wall
@@ -236,7 +236,7 @@ func _beams() -> void:
 
 ## Canos (ou duto de ar, no escritório) correndo perto do teto, nas paredes norte e oeste de cada cômodo.
 func _pipes() -> void:
-	var f: int = w.floor_idx
+	var f: int = w.floor_idx % 3
 	for run in _runs(Vector2i(0, -1), 5) + _runs(Vector2i(-1, 0), 5):
 		var a: Vector3 = run[0]
 		var b: Vector3 = run[1]
@@ -482,7 +482,7 @@ func _switches() -> void:
 
 ## Quadros velhos nas paredes dos cômodos (não nos corredores), alguns tortos.
 func _pictures() -> void:
-	if w.floor_idx == 1:
+	if w.floor_idx % 3 == 1:
 		return # no escritório, quadros de aviso entram nos quadros de luz
 	var r := RandomNumberGenerator.new()
 	r.seed = 909 + w.floor_idx
@@ -516,7 +516,7 @@ func _in_room(c: Vector2i) -> bool:
 
 ## Tapete embaixo de cada mesa de sala (no escritório não).
 func _rugs() -> void:
-	if w.floor_idx == 1:
+	if w.floor_idx % 3 == 1:
 		return
 	for y in w.height:
 		for x in w.width:

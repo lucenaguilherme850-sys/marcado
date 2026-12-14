@@ -30,7 +30,7 @@ func _f9() -> void:
 
 func _process(delta: float) -> bool:
 	t += delta
-	if t > 60.0:
+	if t > 100.0:
 		check(false, "tempo esgotado no passo %d" % step)
 		quit(1)
 		return false
@@ -50,7 +50,20 @@ func _process(delta: float) -> bool:
 				step = 2
 		2:
 			if w.floor_idx == 2 and not w.ride_active:
-				check(true, "F9 subiu para o último andar")
+				check(true, "F9 subiu para o 3º andar")
+				_f9()
+				step = 4
+		4:
+			if w.floor_idx == 3 and not w.ride_active:
+				_f9()
+				step = 5
+		5:
+			if w.floor_idx == 4 and not w.ride_active:
+				_f9()
+				step = 6
+		6:
+			if w.floor_idx == 5 and not w.ride_active:
+				check(true, "F9 subiu até o último andar")
 				_f9()
 				step = 3
 		3:
