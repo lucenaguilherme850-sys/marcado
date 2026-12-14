@@ -31,6 +31,7 @@ func face(target: Vector3) -> void:
 
 
 var total := 0.0
+var aim_until := 0.0
 
 
 func _process(delta: float) -> bool:
@@ -102,13 +103,16 @@ func _process(delta: float) -> bool:
 					p.global_position = w.cell_to_world(fc + d) + Vector3(0, 0.1, 0)
 					break
 			face(f.global_position)
+			aim_until = total + 3.0 # prazo próprio: os passos anteriores levam um tempo variável
 			step = 5
 		5:
 			if p._aim_fuse == 0:
 				w.request_fuse.rpc_id(1, 0)
 				step = 6
-			elif t > 90.0:
-				check(false, "mira no fusível")
+			elif total > aim_until:
+				var q := PhysicsRayQueryParameters3D.create(p.camera.global_position, p.camera.global_position - p.camera.global_basis.z * 2.5); q.collide_with_areas = true; q.collision_mask = 5; q.exclude = [p.get_rid()]
+				var h: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(q)
+				check(false, "mira no fusível cam=%s f=%s hit=%s %s at=%s vis=%s ended=%s aim=%d note=%d insp=%s" % [p.camera.global_position, w.fuse_nodes[0].global_position, h.get("collider"), h.collider.get_meta_list() if h else [], h.get("position"), w.fuse_nodes[0].visible, w.ended, p._aim_fuse, p._aim_note, p._aim_inspect])
 				quit(1)
 		6:
 			if w.fuses_taken.count(true) == 1:

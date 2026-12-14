@@ -27,7 +27,7 @@ func _initialize() -> void:
 	var maps := [_floor1(), _floor2(), _floor3()]
 	var starts := [Vector2i(40, 7), Vector2i(2, 2), Vector2i(3, 3)]
 	for i in 3:
-		maps[i] = _kitchens_baths(maps[i], i)
+		maps[i] = _kitchens_baths(maps[i])
 	var ok := true
 	for i in 3:
 		ok = _check(i, maps[i], starts[i]) and ok
@@ -42,12 +42,10 @@ func _initialize() -> void:
 	quit(0)
 
 
-## Troca algumas geladeiras (g) por cozinha com pia e fogão (f) e, no 1º andar, algumas
-## estantes (e) por banheiro com vaso e pia (w). Regra fixa, então o mapa sai sempre igual.
-func _kitchens_baths(text: String, fi: int) -> String:
+## Troca metade das geladeiras (g) por pia com fogão (f). Regra fixa, então o mapa sai sempre igual.
+func _kitchens_baths(text: String) -> String:
 	var rows := text.split("\n")
 	var gi := 0
-	var ei := 0
 	for y in rows.size():
 		var r: String = rows[y]
 		for x in r.length():
@@ -56,10 +54,6 @@ func _kitchens_baths(text: String, fi: int) -> String:
 				if gi % 2 == 0:
 					r = r.substr(0, x) + "f" + r.substr(x + 1)
 				gi += 1
-			elif ch == "e" and fi == 0:
-				if ei % 3 == 0:
-					r = r.substr(0, x) + "w" + r.substr(x + 1)
-				ei += 1
 		rows[y] = r
 	return "\n".join(rows)
 
@@ -186,11 +180,13 @@ func _floor1() -> String:
 		_rect(23, y0, 28, y1); _rect(30, y0, 32, y1); g[inner][29] = "D"; g[front][24] = "D"
 		# apto 4: sala 34-37 | quarto 39-41
 		_rect(34, y0, 37, y1); _rect(39, y0, 41, y1); g[inner][38] = "D"; g[front][36] = "D"
+		_kitchen_bath(15, y0, y1, inner)
+		_kitchen_bath(26, y0, y1, inner)
 		_furnish(1, y0, 4, y1, "bHF")
 		_furnish(6, y0, 10, y1, "sgem")
-		_furnish(12, y0, 17, y1, "semc")
+		_furnish(12, y0, 14, y1, "se")
 		_furnish(19, y0, 21, y1, "bH", false)
-		_furnish(23, y0, 28, y1, "sgFm")
+		_furnish(23, y0, 25, y1, "sF")
 		_furnish(30, y0, 32, y1, "bH", false)
 		_furnish(34, y0, 37, y1, "sem")
 		_furnish(39, y0, 41, y1, "bHF", false)
@@ -211,6 +207,22 @@ func _floor1() -> String:
 	_place_bed(37, 10) # cama elétrica numa quitinete
 	_add_gaps(5)
 	return _text()
+
+
+## Cozinha e banheiro fechados no canto de uma sala: parede em x, banheiro (uma fileira) longe
+## da porta do quarto e cozinha (duas fileiras) passando para o quarto.
+func _kitchen_bath(x: int, y0: int, y1: int, inner: int) -> void:
+	var north := y0 < 10
+	var bath := y0 if north else y1
+	var mid := y0 + 1 if north else y1 - 1
+	var far := y1 if north else y0 # fileira da cozinha com os móveis
+	_rect(x, y0, x, y1, "#")
+	_rect(x + 1, mid, x + 2, mid, "#")
+	g[bath][x] = "D"
+	g[inner][x] = "D"
+	g[bath][x + 2] = "w"
+	g[far][x + 1] = "g"
+	g[far][x + 2] = "f"
 
 
 # --- 2º andar: escritório da administração ---
