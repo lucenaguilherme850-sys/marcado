@@ -9,7 +9,7 @@ extends Node3D
 
 
 const CELL := 1.5
-const WALL_H := 3.0
+const WALL_H := 2.7 # pé-direito de prédio antigo (era 3,0)
 const MAX_CAPTURES := 4 # o grupo perde na 4ª captura
 ## Cabine do elevador: atrás da porta do meio da coluna E (x = 45), fora do mapa dos andares.
 const CAB_DOOR := Vector2i(45, 13)
@@ -377,7 +377,7 @@ func _solid(center: Vector3, size: Vector3) -> StaticBody3D:
 ## Móvel de um quadrado do mapa. A letra diz qual é (s sofá, m mesa, e estante, c caixas, b cama,
 ## g geladeira, P qualquer um). Encosta as costas do móvel na parede mais próxima, virado para o cômodo.
 func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
-	var kinds := {"s": 0, "m": 1, "e": 2, "c": 3, "g": 3, "b": 4}
+	var kinds := {"s": 0, "m": 1, "e": 2, "c": 3, "g": 3, "b": 4, "f": 5, "w": 6}
 	var kind: int = kinds.get(letter, _rng.randi() % 5)
 	# lado da parede (o primeiro vizinho que é parede de verdade)
 	var wall := Vector2i.ZERO
@@ -398,6 +398,9 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 			4: # cama: cabeceira (travesseiro) em -z
 				yaw = atan2(-wall.x, -wall.y)
 				depth = 1.4
+			5, 6: # cozinha / banheiro: fundo em -z, encostados na parede
+				yaw = atan2(-wall.x, -wall.y)
+				depth = 0.7
 			_: # caixas e geladeira: fundo em -z
 				yaw = atan2(-wall.x, -wall.y)
 				depth = 0.8 if letter == "g" else 1.0
@@ -432,6 +435,19 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 			_deco(root, Vector3(-0.1, -0.2, 0.05), Vector3(0.8, 0.6, 0.8), _mat_cardboard)
 			_deco(root, Vector3(0.15, 0.25, -0.1), Vector3(0.55, 0.4, 0.6), _mat_cardboard)
 			_deco(root, Vector3(-0.2, 0.3, 0.2), Vector3(0.4, 0.35, 0.4), _mat_cardboard)
+		5: # cozinha: balcão com pia e fogão de duas bocas
+			root = _solid(p + Vector3(0, 0.45, 0), Vector3(1.3, 0.9, 0.6))
+			_deco(root, Vector3.ZERO, Vector3(1.3, 0.9, 0.6), _mat_prop)
+			_deco(root, Vector3(0, 0.46, 0), Vector3(1.34, 0.04, 0.64), _mat_wood)
+			_deco(root, Vector3(-0.35, 0.49, 0), Vector3(0.45, 0.04, 0.4), _mat_linen) # pia
+			_deco(root, Vector3(-0.35, 0.7, -0.22), Vector3(0.04, 0.3, 0.04), _mat_linen) # torneira
+			_deco(root, Vector3(0.35, 0.49, 0), Vector3(0.45, 0.04, 0.4), _mat_prop) # fogão
+		6: # banheiro: vaso, caixa acoplada e pia de coluna
+			root = _solid(p + Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 0.7))
+			_deco(root, Vector3(-0.3, -0.1, 0.0), Vector3(0.4, 0.4, 0.55), _mat_linen) # vaso
+			_deco(root, Vector3(-0.3, 0.2, -0.25), Vector3(0.4, 0.4, 0.15), _mat_linen) # caixa
+			_deco(root, Vector3(0.3, 0.0, -0.1), Vector3(0.12, 0.6, 0.12), _mat_linen) # coluna da pia
+			_deco(root, Vector3(0.3, 0.33, -0.1), Vector3(0.45, 0.12, 0.35), _mat_linen) # pia
 		_: # cama velha
 			root = _solid(p + Vector3(0, 0.25, 0), Vector3(0.95, 0.5, 1.4))
 			_deco(root, Vector3(0, -0.1, 0), Vector3(0.95, 0.25, 1.4), _mat_wood)
@@ -441,12 +457,13 @@ func _make_prop(c: Vector2i, p: Vector3, letter := "P") -> void:
 	var modelos := [["sofa", Vector3(1.4, 0.9, 0.8), 180.0], ["mesa", Vector3(1.05, 0.8, 0.75), 0.0],
 		["estante", Vector3(0.5, 1.9, 1.0), 90.0], ["caixas", Vector3(1.0, 1.2, 1.0), 0.0],
 		["cama", Vector3(0.95, 1.0, 1.5), 0.0]]
-	var info: Array = modelos[kind]
+	var info: Array = modelos[mini(kind, 4)]
 	var M = preload("res://scripts/modelos.gd")
 	# "g" é geladeira; no "P" antigo, metade das pilhas de caixas vira geladeira.
 	if M.existe("geladeira") and (letter == "g" or (letter == "P" and kind == 3 and posmod(int(p.x + p.z), 2) == 0)):
 		info = ["geladeira", Vector3(0.75, 1.6, 0.7), 0.0]
-	_trocar_por_modelo(root, info[0], info[1], info[2], p.y)
+	if kind <= 4:
+		_trocar_por_modelo(root, info[0], info[1], info[2], p.y)
 	# Duas cadeiras em volta da mesa (só enfeite, sem colisão).
 	if kind == 1 and M.existe("mesa"):
 		for lado in [-1.0, 1.0]:
@@ -967,7 +984,7 @@ func _build_level() -> void:
 						_box(p + Vector3(0, WALL_H / 2.0, 0), Vector3(CELL, WALL_H, CELL), _mat_wall)
 				"X":
 					_hall_cells.append(c)
-				"P", "s", "m", "e", "c", "g", "b":
+				"P", "s", "m", "e", "c", "g", "b", "f", "w":
 					_make_prop(c, p, tile(c))
 				"K":
 					_make_bed(c, p)
@@ -2217,7 +2234,7 @@ func _room_score(c: Vector2i) -> int:
 	var n := 0
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
-			if tile(c + Vector2i(dx, dy)) in "PsmecgbHFK":
+			if tile(c + Vector2i(dx, dy)) in "PsmecgbfwHFK":
 				n += 1
 	return n
 

@@ -469,7 +469,7 @@ func _house(lot: Vector3, along: Vector3, out: Vector3, w: float, facade: Materi
 
 func _building(lot: Vector3, along: Vector3, out: Vector3, w: float, yaw: float, facade: Material, shop: Material, roof: Material, concrete: Material, rail: Material, ac: Material) -> void:
 	var floors := _rng.randi_range(3, 10)
-	var h := floors * 3.0
+	var h := floors * 2.7
 	var d := _rng.randf_range(10.0, 16.0)
 	var front := lot + out * 2.0 # fachada da frente (virada para a rua)
 	var c := front + out * (d / 2.0) + Vector3(0, h / 2.0, 0)
@@ -483,7 +483,7 @@ func _building(lot: Vector3, along: Vector3, out: Vector3, w: float, yaw: float,
 		for f in range(1, floors):
 			for k in cols:
 				if _rng.randf() < 0.75:
-					var bp := front + along * (-(w - 2.0) / 2.0 + 2.0 + k * 4.0) - out * 0.6 + Vector3(0, f * 3.0, 0)
+					var bp := front + along * (-(w - 2.0) / 2.0 + 2.0 + k * 4.0) - out * 0.6 + Vector3(0, f * 2.7, 0)
 					_ibox("sacada", concrete, bp, _sz(along, out, 2.6, 0.15, 1.2))
 					_ibox("grade", rail, bp - out * 0.58 + Vector3(0, 0.55, 0), _sz(along, out, 2.6, 0.95, 0.05))
 	# aparelhos de ar-condicionado pendurados

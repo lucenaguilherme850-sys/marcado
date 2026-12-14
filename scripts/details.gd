@@ -9,7 +9,7 @@ extends RefCounted
 ## Nenhuma peça fica no mesmo plano de outra (sem "listras" de z-fighting).
 
 const CHUNK := Vector2(35.0, 21.0) # tamanho de cada pedaço do mapa, em metros
-const OPEN := ".SLXPsmecgbFH" # quadrados que não são parede
+const OPEN := ".SLXPsmecgbfwFH" # quadrados que não são parede
 const FLOOR := ".SLX" # chão livre (sem móvel encostado)
 
 var w: Node3D
@@ -493,7 +493,7 @@ func _pictures() -> void:
 func _in_room(c: Vector2i) -> bool:
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
-			if w.tile(c + Vector2i(dx, dy)) in "PsmecgbHF":
+			if w.tile(c + Vector2i(dx, dy)) in "PsmecgbfwHF":
 				return true
 	return false
 
