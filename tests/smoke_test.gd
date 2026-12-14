@@ -106,6 +106,7 @@ func _process(delta: float) -> bool:
 			aim_until = total + 3.0 # prazo próprio: os passos anteriores levam um tempo variável
 			step = 5
 		5:
+			face(w.fuse_nodes[0].global_position) # reaponta até a câmera assentar
 			if p._aim_fuse == 0:
 				w.request_fuse.rpc_id(1, 0)
 				step = 6

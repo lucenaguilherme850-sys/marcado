@@ -146,7 +146,7 @@ func _on_players_changed() -> void:
 	var names := ", ".join(Net.players.values().map(func(v): return str(v)))
 	var text := "Jogadores %d/%d (mínimo %d): %s" % [Net.player_count(), Net.MAX_PLAYERS, Net.MIN_PLAYERS, names]
 	if match_started:
-		text += "\nPartida em andamento. Encontrem os 5 fusíveis."
+		text += "\nPartida em andamento. Cumpram a tarefa de cada andar."
 	elif Net.is_host():
 		if Net.can_start_match():
 			text += "\nAperte ENTER para começar."

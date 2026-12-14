@@ -635,7 +635,7 @@ func _set_door(i: int, open: bool) -> void:
 	var target: float = d.opened if open else d.closed
 	var hinge: Node3D = d.hinge
 	var from := hinge.rotation.y
-	var tw := create_tween()
+	var tw := hinge.create_tween() # morre junto com a porta se o andar trocar
 	tw.tween_method(func(v: float): hinge.rotation.y = lerp_angle(from, target, v), 0.0, 1.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if is_inside_tree():
 		var a := AudioStreamPlayer3D.new()
@@ -1310,8 +1310,20 @@ func spawn_player(peer_id: int) -> void:
 
 func despawn_player(peer_id: int) -> void:
 	var node := players_root.get_node_or_null(str(peer_id))
-	if node:
-		node.queue_free()
+	if node == null:
+		return
+	# quem saiu não pode deixar rato preso no colo nem cama ocupada
+	for rat in _carry.keys():
+		if rat == peer_id:
+			_carry.erase(rat)
+		elif _carry[rat] == peer_id:
+			_set_carry.rpc(rat, 0)
+	if not _bed.is_empty() and _bed.rat == peer_id:
+		_bed_set.rpc(0)
+	players_root.remove_child(node)
+	node.queue_free()
+	if round_running and ended == "" and players_root.get_child_count() > 0 and _all_rats():
+		_finish("lose") # só sobraram ratos: ninguém liga a cama
 
 
 func _spawn_player(data: Variant) -> Node:
@@ -1382,10 +1394,10 @@ func _process(delta: float) -> void:
 func request_ride() -> void:
 	if not _is_host() or ride_active or ended != "" or not round_running:
 		return
-	if floor_idx >= FLOORS_DATA.FLOORS.size() - 1:
-		return
 	if fuses_taken.count(true) != fuse_count:
 		_announce.rpc("O elevador está sem energia. Faltam %ss." % FLOORS_DATA.FLOORS[floor_idx].item)
+	elif floor_idx >= FLOORS_DATA.FLOORS.size() - 1:
+		_announce.rpc("Esta é a saída: entrem todos na cabine para escapar.")
 	elif not _all_in_elevator():
 		_announce.rpc("Esperem todos entrarem no elevador.")
 	elif monster.marked_peer != 0:
@@ -1496,6 +1508,7 @@ func _ride_done(next_floor: int) -> void:
 		me._shake = 0.6 # tranco do elevador parando
 	if _cab_sound and _cab_sound.playing:
 		_cab_sound.stop()
+	if me:
 		me.show_message(LORE.FLOOR_INTRO[mini(next_floor, LORE.FLOOR_INTRO.size() - 1)], 7.0)
 	_doors_closed_for = 0.0
 	get_tree().create_timer(0.15).timeout.connect(func():
@@ -2192,7 +2205,7 @@ func _build_window(c: Vector2i) -> void:
 ## Atalho de teste (F9): completa a missão do andar e sobe para o próximo; no último andar, vence.
 @rpc("any_peer", "call_local", "reliable")
 func debug_skip_floor() -> void:
-	if not _is_host() or ride_active or ended != "" or not round_running:
+	if not OS.is_debug_build() or not _is_host() or ride_active or ended != "" or not round_running:
 		return
 	for k in fuse_count:
 		fuses_taken[k] = true

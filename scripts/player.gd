@@ -235,7 +235,7 @@ func _input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("release_mouse"):
 		_open_settings()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9 and OS.is_debug_build():
 		var wf := _world()
 		if wf:
 			wf.debug_skip_floor.rpc_id(1) # atalho de teste: pula para o próximo andar
@@ -480,6 +480,21 @@ func _update_look(delta: float) -> void:
 		var w := _world()
 		if w:
 			w.report_look.rpc_id(1, kind)
+
+
+## Rato, morte e travessia não atualizam o olhar: avisa o anfitrião que parei de olhar.
+func _stop_looking() -> void:
+	if not is_multiplayer_authority():
+		return
+	var w := _world()
+	if w == null:
+		return
+	if _last_look_kind != 0:
+		_last_look_kind = 0
+		w.report_look.rpc_id(1, 0)
+	if _uv_reported:
+		_uv_reported = false
+		w.report_uv.rpc_id(1, false)
 
 
 func _look_kind() -> int:
@@ -828,6 +843,7 @@ func play_death(monster_pos: Vector3, secs: float) -> void:
 		_closet = -1
 	_traversing = false
 	dying = true
+	_stop_looking()
 	uv_on = false
 	velocity = Vector3.ZERO
 	var face := Vector3(monster_pos.x, global_position.y, monster_pos.z)
@@ -894,6 +910,7 @@ func _end_death() -> void:
 func _traverse_gap(w: Node, i: int) -> void:
 	if _traversing or dying or i < 0 or i >= w.gaps.size():
 		return
+	_stop_looking()
 	var g: Dictionary = w.gaps[i]
 	var from: Vector3 = g.a
 	var to: Vector3 = g.b
@@ -1061,6 +1078,7 @@ func set_rat(on: bool, pos: Vector3) -> void:
 	if not is_multiplayer_authority():
 		return
 	is_rat = on
+	_stop_looking()
 	carried_by = 0
 	on_bed = false
 	uv_on = false
