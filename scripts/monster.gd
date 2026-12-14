@@ -12,19 +12,20 @@ extends CharacterBody3D
 
 enum State { IDLE, WANDER, CLING, ATTACK, CHASE, STUNNED, RECOVER, KILL, INVESTIGATE }
 
-const WANDER_SPEED := 1.4
+const WANDER_SPEED := 1.8
 # Andar = 3,0 e correr = 5,6. O monstro começa devagar e acelera aos poucos durante a perseguição.
 const CHASE_SPEED_START := 3.4
 const CHASE_SPEED_MAX := 4.6
+const CHASE_SPEED_CAP := 5.1 # teto final (com andar e raiva): sempre abaixo do sprint do jogador (5,6)
 const CHASE_ACCEL := 0.12 # m/s ganhos por segundo de perseguição
 const CATCH_DIST := 0.95
 const LOSE_AFTER := 2.5 # segundos sem ver o marcado (depois de chegar onde o viu por último)
-const LOSE_AFTER_HIDDEN := 1.5 # se o marcado se escondeu num armário
+const LOSE_AFTER_HIDDEN := 3.0 # se o marcado se escondeu num armário
 const LOSE_DIST := 22.0
 const ATTACK_PAUSE := 1.6 # grito e "descolar da parede" antes de correr: tempo para reagir
-const STUN_TIME := 3.5
-const UV_NEEDED := 0.35 # segundos de luz roxa em cima dele para atordoar
-const STUN_COOLDOWN := 4.0 # depois de acordar, fica imune à luz roxa por um tempo
+const STUN_TIME := 3.0
+const UV_NEEDED := 0.6 # segundos de luz roxa em cima dele para atordoar
+const STUN_COOLDOWN := 6.0 # depois de acordar, fica imune à luz roxa por um tempo
 const KILL_TIME := 4.2 # duração da animação de morte
 const RECOVER_TIME := 6.0
 const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
@@ -298,7 +299,7 @@ func _tick_chase(delta: float) -> void:
 			return
 
 	_chase_time += delta
-	var speed := minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06) * (1.0 + 0.2 * rage)
+	var speed := minf(minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06) * (1.0 + 0.2 * rage), CHASE_SPEED_CAP)
 	var hidden: bool = target.get("is_hidden") == true
 	# Distância no chão: se o jogador for empurrado para cima do monstro (corpos se sobrepondo), ainda é pego.
 	var dist := Vector2(position.x - target.global_position.x, position.z - target.global_position.z).length()
@@ -489,7 +490,7 @@ func _floor_factor(per_floor: float) -> float:
 
 func _enter_wander() -> void:
 	state = State.WANDER
-	_wander_left = randf_range(8.0, 18.0)
+	_wander_left = randf_range(14.0, 26.0)
 	_cling_spot = {}
 	_path.clear()
 	shape.disabled = false
@@ -505,7 +506,7 @@ func _go_cling() -> void:
 
 func _start_cling() -> void:
 	state = State.CLING
-	_timer = randf_range(20.0, 40.0)
+	_timer = randf_range(10.0, 20.0)
 	shape.disabled = true
 	position = _cling_spot.pos
 	look_at(position + _cling_spot.normal, Vector3.UP)

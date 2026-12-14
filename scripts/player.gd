@@ -21,13 +21,13 @@ const LOOK_NEAR := 6.0 # olhar de até 6 m passa a marca
 const LOOK_FAR := 12.0 # com lanterna dá para ver o monstro até 12 m
 const LOOK_DARK := 4.0 # sem lanterna, só de muito perto
 const UV_COLOR := Color(0.55, 0.22, 1.0)
-const UV_DRAIN := 0.2 # a carga da luz roxa dura 5 s ligada
-const UV_RECHARGE := 0.08 # e volta em uns 12 s desligada
+const UV_DRAIN := 0.3 # a carga da luz roxa dura ~3 s ligada
+const UV_RECHARGE := 0.04 # e volta em uns 25 s desligada
 const UV_MIN := 0.25 # carga mínima para ligar
 const LOOK_ANGLE := 0.975 # cerca de 13 graus do centro da tela
 
 const STAMINA_MAX := 100.0
-const STAMINA_DRAIN := 22.0 # por segundo correndo
+const STAMINA_DRAIN := 16.0 # por segundo correndo
 const STAMINA_REGEN := 14.0 # por segundo descansando
 const STAMINA_REGEN_DELAY := 1.0 # segundos parado antes de recuperar
 const STAMINA_RECOVER_AT := 35.0 # depois de esgotar, só volta a correr com isto
@@ -308,6 +308,7 @@ func _interact() -> void:
 			_scratch_told = true
 			show_message(w.LORE.SCRATCH_TEXT, 6.0)
 		is_hidden = true
+		w.report_noise.rpc_id(1, w.closets[_closet].pos, 8.0) # a porta do armário range
 		global_position = w.closets[_closet].pos
 		velocity = Vector3.ZERO
 

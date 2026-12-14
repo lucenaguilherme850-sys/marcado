@@ -36,7 +36,7 @@ Protótipo em blocos cinza (versão 0.8.6): rede, fusíveis, monstro em 3D, arm�
 - Modelos novos: cama elétrica, quadro de fusíveis e fusível (Hyper3D) e TV, rádio, telefone, cômoda, criado-mudo, armário de aço, lixeira, plantas e cadeira de rodas (Biblioteca 3D).
 - Menu inicial novo, com a foto da rua à noite.
 - Testes podem usar outra porta: `MARCADO_PORTA=7799`.
-- Despistar: se o monstro perder o marcado de vista por 3,5 s, ele desiste e fica um tempo sem marcar ninguém.
+- Despistar: se o monstro perder o marcado de vista por 2,5 s (3 s se ele se escondeu num armário; o armário faz barulho), ele desiste e fica um tempo sem marcar ninguém.
 - Na 4ª captura o grupo perde. O anfitrião aperta **R** para jogar de novo.
 - Clima de terror: prédio bem escuro (a lanterna é a principal luz), neblina com feixe de luz, paredes manchadas, lâmpadas que piscam, algumas queimadas, e **lâmpadas que enlouquecem quando o monstro está perto**. Granulado de filme e vinheta na tela, mais fortes quando o perigo aumenta. Poeira no ar.
 - Monstro em 3D feito por código: corpo pálido e magro, braços e dedos compridos, olhos que brilham no escuro e boca com dentes. Tem animação de andar, correr curvado, grudar de lado na parede de braços abertos, gritar com a mandíbula aberta e cobrir o rosto quando atordoado. No susto, o rosto dele aparece em 3D na frente da câmera. Mais tarde dá para trocar por um modelo feito no Hyper3D ou Blender.
@@ -90,3 +90,4 @@ Cada instância imprime uma linha `[TESTE]` com quantos jogadores viu e se a par
 - `scripts/world.gd`: mapa em blocos cinza, luzes e spawn dos jogadores.
 - `scripts/player.gd`: movimento, lanterna, agachar, estamina e balanço de câmera.
 - `scripts/hud.gd`: fusíveis, mira e estamina.
+- Balanceamento: monstro nunca passa de 5,1 m/s na perseguição (sprint = 5,6 m/s, estamina de 6 s), luz roxa precisa de 0,6 s para atordoar e dura ~3 s de carga (recarrega em ~25 s), monstro anda mais e fica menos tempo parado na parede.
