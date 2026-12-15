@@ -78,6 +78,23 @@ const RIDE_LINES := [
 	["Um telefone toca no poço do elevador.", "Último andar."],
 ]
 
+## Fase 2 (possuído): a voz de Otávio misturada à do Senhorio. "%s" = nome do jogador.
+const POSSESSED_TAUNTS := [
+	"%s... eu vejo você.",
+	"Não adianta correr, %s. Já estão mortos por dentro.",
+	"Fiquem. Eu paguei adiantado, %s.",
+	"%s, a minha filha está esperando.",
+	"Quatro. Eu só preciso de quatro, %s.",
+	"O Senhorio tem fome, %s.",
+]
+
+## Cena curta do pacto, no fim do 3º andar (só som e linhas, sem mostrar demais).
+const PACT_LINES := [
+	"As luzes caem, todas ao mesmo tempo.",
+	"Atrás da parede nova, alguém bebe devagar.",
+	"Uma segunda voz repete tudo o que a primeira diz.",
+]
+
 const ENDING_LINES := {
 	"win": ["As portas do elevador se fecham.", "O motor sobe e depois desce, sozinho, até a rua.", "Atrás das paredes, alguém para de bater."],
 	"bad": ["As portas abrem na rua.", "Todos respiram. Menos um.", "Algo muito antigo acaba de sair do prédio."],

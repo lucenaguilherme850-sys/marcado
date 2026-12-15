@@ -1486,6 +1486,8 @@ func _begin_ride() -> void:
 	monster.reset_idle(monster.position)
 	var next := floor_idx + 1
 	_ride_fx.rpc(next)
+	if next == MONSTER_SCRIPT.POSSESSED_FROM_FLOOR:
+		_pact_fx.rpc() # fim do 3º andar: Otávio fecha o pacto com o Senhorio
 	await get_tree().create_timer(2.0).timeout
 	if not is_inside_tree() or ended != "":
 		ride_active = false
@@ -1769,6 +1771,42 @@ func _bed_fx(on: bool) -> void:
 	var me := local_player()
 	if me and me.global_position.distance_to(_bed.pos) < 8.0:
 		me._shake = maxf(me._shake, 0.3)
+
+
+## O pacto (fim do 3º andar, durante a subida): luzes caem e a voz muda. A partir daí o monstro está possuído.
+@rpc("authority", "call_local", "reliable")
+func _pact_fx() -> void:
+	_rage_until = Time.get_ticks_msec() + 2500
+	if monster and monster.scream_player:
+		monster.scream_player.pitch_scale = 0.5
+		monster.scream_player.play()
+		get_tree().create_timer(3.0).timeout.connect(func(): monster.scream_player.pitch_scale = 1.0)
+	for k in LORE.PACT_LINES.size():
+		get_tree().create_timer(2.0 + 2.2 * k).timeout.connect(func():
+			var me := local_player()
+			if me:
+				me.show_message(LORE.PACT_LINES[k], 2.4))
+
+
+## Fase 2: provocação com o nome do jogador. Voz dupla: o mesmo sussurro, normal e uma oitava abaixo.
+@rpc("authority", "call_local", "reliable")
+func monster_taunt(peer: int, seed_value: int) -> void:
+	var me := local_player()
+	if me == null:
+		return
+	var who: String = Net.players.get(peer, "você")
+	me.show_message(LORE.POSSESSED_TAUNTS[seed_value % LORE.POSSESSED_TAUNTS.size()] % who, 3.0)
+	for pitch in [1.0, 0.5]:
+		var a := AudioStreamPlayer3D.new()
+		a.stream = _ambient_sound("whisper")
+		a.bus = "Mundo"
+		a.pitch_scale = pitch
+		a.unit_size = 6.0
+		a.max_distance = 40.0
+		a.position = me.global_position + Vector3(randf_range(-2, 2), 1.6, randf_range(-2, 2))
+		add_child(a)
+		a.play()
+		a.finished.connect(a.queue_free)
 
 
 ## Monstro mais bravo (outro item achado): grito pelo prédio e as luzes apagam por um instante.
