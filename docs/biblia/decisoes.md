@@ -10,3 +10,4 @@
 | 2026-12-14 | Voz masculina; o Codex grava as narrações. |
 | 2026-12-14 | Ferramentas de vídeo grátis: combinação sugerida (Veo 3 + Hailuo + Speechma + DaVinci) NÃO aprovada ("por enquanto não"). |
 | 2026-12-14 | Vilão: quer mais pessoas para sacrificar num ritual; em certo ponto toma algo ou fecha pacto com um demônio, fica possuído e persegue mais. Detalhes (Otávio, ritual de 4, pacto no fim do 3º andar) são proposta do Claude. |
+| 2026-12-15 | Os 3 finais atuais (win: "Mudança cancelada"; bad: "O Inquilino encontrou um prédio maior"; lose: "O Inquilino alugou todos vocês") estão aprovados como base, a refinar aos poucos. |
