@@ -700,7 +700,7 @@ func _decorate_lobby() -> void:
 	_trocar_por_modelo(correio, "caixas_correio", Vector3(0.6, 1.2, 3.3), 90.0, 0.66)
 	_deco(level, Vector3(6.6, 0.012, 20.25), Vector3(3.4, 0.02, 5.0), _mat_gate)
 	var sign := Label3D.new()
-	sign.text = "EDIFÍCIO SANTA LUZIA\nsíndica: Dona Celina"
+	sign.text = "EDIFÍCIO SANTA LUZIA\nzeladoria: Otávio"
 	sign.font_size = 56
 	sign.pixel_size = 0.004
 	sign.modulate = Color(0.95, 0.85, 0.55, 0.85)
