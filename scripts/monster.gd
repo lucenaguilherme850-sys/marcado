@@ -31,6 +31,17 @@ const RECOVER_TIME := 6.0
 const PASS_COOLDOWN := 30.0 # quem passou a marca não pode recebê-la de volta por 30 s
 const CLING_HEIGHT := 1.5
 
+# Fase 2 (possuído, do 4º andar em diante, depois do pacto). Tudo abaixo do sprint do jogador (5,6).
+const POSSESSED_FROM_FLOOR := 3 # índice do 4º andar
+const POSSESSED_SPEED_CAP := 5.3 # um pouco acima do teto da fase 1 (5,1) e ainda abaixo do sprint (5,6)
+const POSSESSED_START_BONUS := 0.4 # começa a perseguição já mais rápido
+const POSSESSED_ACCEL := 0.16 # m/s ganhos por segundo (fase 1: 0,12)
+const POSSESSED_ATTACK_PAUSE := 0.9 # espera depois do grito (fase 1: 1,6 s)
+const POSSESSED_LOSE_BONUS := 1.0 # segundos a mais antes de desistir
+const POSSESSED_LOSE_DIST := 32.0 # perde o rastro só bem mais longe (fase 1: 22 m)
+const POSSESSED_HEAR_MULT := 1.5 # ouve de mais longe
+const TAUNT_EVERY := Vector2(14.0, 24.0) # provocação a cada tanto de segundos (só possuído)
+
 @export var state: int = State.IDLE
 @export var marked_peer := 0
 
@@ -57,6 +68,8 @@ var _was_seeing := true
 var _closet_hunt := false # viu o marcado entrar no armário: vai lá abrir
 var _closet_target := Vector3.ZERO
 var _noise_pos := Vector3.ZERO
+var _taunt_timer := 12.0
+var _was_possessed := false
 
 var visual: Node3D
 var rig: Node3D
@@ -213,11 +226,16 @@ func forget_peer(peer: int) -> void:
 # --- Ciclo ---
 
 func _physics_process(delta: float) -> void:
+	var poss := is_possessed()
+	if poss != _was_possessed:
+		_was_possessed = poss
+		rig.set_possessed(poss)
 	_update_visual_pose()
 	_update_sounds(delta)
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
 	_now += delta
+	_tick_taunt(delta)
 	if _check_uv(delta):
 		return
 	match state:
@@ -299,7 +317,11 @@ func _tick_chase(delta: float) -> void:
 			return
 
 	_chase_time += delta
-	var speed := minf(minf(CHASE_SPEED_START + _chase_time * CHASE_ACCEL, CHASE_SPEED_MAX) * _floor_factor(0.06) * (1.0 + 0.2 * rage), CHASE_SPEED_CAP)
+	var poss := is_possessed()
+	var base := CHASE_SPEED_START + _chase_time * CHASE_ACCEL
+	if poss:
+		base = CHASE_SPEED_START + POSSESSED_START_BONUS + _chase_time * POSSESSED_ACCEL
+	var speed := minf(minf(base, CHASE_SPEED_MAX) * _floor_factor(0.06) * (1.0 + 0.2 * rage), POSSESSED_SPEED_CAP if poss else CHASE_SPEED_CAP)
 	var hidden: bool = target.get("is_hidden") == true
 	# Distância no chão: se o jogador for empurrado para cima do monstro (corpos se sobrepondo), ainda é pego.
 	var dist := Vector2(position.x - target.global_position.x, position.z - target.global_position.z).length()
@@ -355,7 +377,13 @@ func _tick_chase(delta: float) -> void:
 				_no_sight += delta # sumiu dentro de um armário: desiste logo
 
 	var give_up := LOSE_AFTER_HIDDEN if hidden else maxf(1.2, LOSE_AFTER - 0.3 * _floor())
-	if _no_sight >= give_up or _lost_for > 9.0 or dist > LOSE_DIST:
+	var lose_dist := LOSE_DIST
+	var lost_max := 9.0
+	if poss:
+		give_up += POSSESSED_LOSE_BONUS
+		lose_dist = POSSESSED_LOSE_DIST
+		lost_max = 14.0
+	if _no_sight >= give_up or _lost_for > lost_max or dist > lose_dist:
 		_unmark("despistou")
 		# Fica um tempo "procurando" sem marcar ninguém, para não pegar o mesmo jogador de novo na hora.
 		state = State.RECOVER
@@ -430,7 +458,7 @@ func _check_new_mark(only_near: bool) -> void:
 			_leave_wall()
 		_set_mark(peer, big)
 		state = State.ATTACK
-		_timer = ATTACK_PAUSE
+		_timer = POSSESSED_ATTACK_PAUSE if is_possessed() else ATTACK_PAUSE
 		var p: Node3D = world.get_player(peer)
 		if p:
 			look_at(Vector3(p.global_position.x, position.y, p.global_position.z), Vector3.UP)
@@ -480,6 +508,11 @@ func _stunned_fx() -> void:
 # --- Movimento ---
 
 ## Andar atual (0, 1, 2): quanto mais alto, mais rápido e mais atento o monstro fica.
+## Fase 2: depois do pacto (fim do 3º andar) ele está possuído. Deriva do andar, então vale em todos os computadores.
+func is_possessed() -> bool:
+	return world != null and world.floor_idx >= POSSESSED_FROM_FLOOR
+
+
 func _floor() -> int:
 	return mini(world.floor_idx, 2) if world else 0 # acima do 3º andar não acelera mais
 
@@ -600,6 +633,8 @@ func _update_visual_pose() -> void:
 ## Barulho perto (alguém correndo, porta, garrafa quebrando): ele larga o que estava fazendo
 ## e vai ver. Grudado na parede ele só desce se o barulho for bem perto.
 func hear(pos: Vector3, radius: float) -> void:
+	if is_possessed():
+		radius *= POSSESSED_HEAR_MULT
 	var dist := Vector2(position.x - pos.x, position.z - pos.z).length()
 	if dist > radius:
 		return
@@ -633,3 +668,21 @@ func _tick_investigate(delta: float) -> void:
 ## Mais um item achado: ele fica mais rápido e mais atento (como o demônio do Devour).
 func enrage(amount: float) -> void:
 	rage = clampf(amount, 0.0, 1.0)
+
+
+## Fase 2: provoca mais. De tempos em tempos (e mais ainda durante a caça) fala o nome de um jogador.
+## Picos, não o tempo todo. Só o anfitrião sorteia; todos ouvem pela rede.
+func _tick_taunt(delta: float) -> void:
+	if not is_possessed() or vanished or state == State.IDLE or state == State.KILL:
+		return
+	_taunt_timer -= delta * (2.0 if state == State.CHASE else 1.0)
+	if _taunt_timer > 0.0:
+		return
+	_taunt_timer = randf_range(TAUNT_EVERY.x, TAUNT_EVERY.y)
+	var peer := marked_peer
+	if peer == 0:
+		var peers: Array = Net.players.keys()
+		if peers.is_empty():
+			return
+		peer = peers[randi() % peers.size()]
+	world.monster_taunt.rpc(peer, randi())

@@ -15,6 +15,8 @@ var elbows: Array[Node3D] = []
 var hips: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var eye_mat: StandardMaterial3D
+var eye_lights: Array[OmniLight3D] = []
+var possessed := false
 
 var _t := 0.0
 var _twitch := 0.0
@@ -153,6 +155,17 @@ const _ANIM_ANDAR := "human_000187"
 const _ANIM_CORRER := "human_000118"
 
 
+## Fase 2: olhos vermelhos (também nos olhos feitos por código, que usam o mesmo material).
+func set_possessed(on: bool) -> void:
+	possessed = on
+	var c := Color(1.0, 0.08, 0.05) if on else EYE
+	if eye_mat:
+		eye_mat.albedo_color = c
+		eye_mat.emission = c
+	for l in eye_lights:
+		l.light_color = c
+
+
 func _usar_modelo() -> void:
 	var M = preload("res://scripts/modelos.gd")
 	var modelo: Node3D = M.criar("monstro", Vector3(1.4, 2.3, 1.4), 180.0)
@@ -199,6 +212,8 @@ func _olhos_no_modelo(modelo: Node3D) -> void:
 	luz.shadow_enabled = false
 	luz.position = volta * Vector3(0, 0.815, 0.16)
 	preso.add_child(luz)
+	eye_lights.append(luz)
+	set_possessed(possessed)
 
 
 func _tocar(nome: String, velocidade: float) -> void:
