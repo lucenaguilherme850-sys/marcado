@@ -11,3 +11,8 @@
 | 2026-12-14 | Ferramentas de vídeo grátis: combinação sugerida (Veo 3 + Hailuo + Speechma + DaVinci) NÃO aprovada ("por enquanto não"). |
 | 2026-12-14 | Vilão: quer mais pessoas para sacrificar num ritual; em certo ponto toma algo ou fecha pacto com um demônio, fica possuído e persegue mais. Detalhes (Otávio, ritual de 4, pacto no fim do 3º andar) são proposta do Claude. |
 | 2026-12-15 | Os 3 finais atuais (win: "Mudança cancelada"; bad: "O Inquilino encontrou um prédio maior"; lose: "O Inquilino alugou todos vocês") estão aprovados como base, a refinar aos poucos. |
+| 2026-12-15 | Os 3 finais atuais (bom, ruim, derrota) ficam. |
+| 2026-12-15 | Pacto no fim do 3º andar e ritual de 4 pessoas aprovados. |
+| 2026-12-15 | A cutscene de cada jogador toca assim que a partida começa. |
+| 2026-12-15 | O demônio não tem nome: "o Senhorio", dono do apartamento 000, visto só por pareidolia. |
+| 2026-12-15 | Otávio queria trazer de volta a filha, que morreu no prédio (não a esposa). Cada tentativa falha (1998, 2003, 2011, 2019) custou 4 vidas. |
