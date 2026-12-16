@@ -1,248 +1,291 @@
-# Plano mestre do Marcado
+# MARCADO — Plano mestre do jogo
 
-Arquivo único com a visão, o estado atual, tudo que o jogo deve ter e o roadmap em etapas. Escrito em 2026-12-16.
+Este documento descreve o jogo em si: o que ele é e tudo que terá, do início ao fim. No final vêm as etapas de produção para chegar lá. O estado atual do código fica numa seção curta no fim.
 
-**Como ler as marcações**
-- **[DECIDIDO]**: definido pelo Codex (está na bíblia, em `docs/biblia/`, ou nos PRs).
-- **[PROPOSTA]**: sugerida pelo Claude na bíblia, ainda em revisão.
-- **[EM ABERTO]**: sem resposta. Não foi inventado; está listado na seção 9.
-- **[SUGESTÃO NOVA]**: melhoria proposta neste documento, separada do que já está decidido (seção 8). Só entra no jogo se o Codex aprovar.
-
-**Fontes lidas:** `README.md`, `CLAUDE.md` e a bíblia (`docs/biblia/*`, `docs/plano.md`, `docs/analise-do-bloco-de-notas.md`) da branch do PR #4 (ainda não mesclado na `main`), os PRs #1 a #8 e o relatório do teste com bots. Nenhum código do jogo foi alterado.
-
-> Aviso de estado do repositório: a `main` está na versão 0.8.6. Os PRs #1 a #8 estão abertos e não mesclados. A bíblia só existe no PR #4, e o vilão em duas fases no PR #7. Antes de tudo (etapa 0), é preciso decidir a ordem de mesclagem.
+**Legenda**
+- **[DECIDIDO]**: definido pelo Codex (bíblia em `docs/biblia/`, README e PRs).
+- **[PROPOSTA]**: proposto na bíblia ou no código, ainda em revisão.
+- **[EM ABERTO]**: sem resposta. Não foi inventado; as perguntas estão na seção 15.
+- **[SUGESTÃO NOVA]**: melhoria proposta aqui. Fica só na seção 14 e nada entra sem aprovação.
+- **[CÓDIGO]**: já existe no jogo hoje.
 
 ---
 
-## 1. Visão e pilares
+## 1. O jogo em uma página
 
-**Jogo:** terror cooperativo em primeira pessoa, Godot 4.7, até 4 jogadores [DECIDIDO] (o README ainda fala em 4 a 6; ver pergunta em aberto 9.9). Rede por IP, porta 7777. Cenário: Edifício Santa Luzia, 6 andares. Os jogadores são homens contratados para "mais um serviço" que paga muito e adiantado.
+**Marcado** é um jogo de terror cooperativo em primeira pessoa (Godot 4.7). Até 4 jogadores [DECIDIDO] entram num prédio abandonado, o Edifício Santa Luzia, contratados para "mais um serviço" de eletricista que paga muito e adiantado. O prédio tem 6 andares, e um elevador de carga é o único caminho para cima.
 
-**Mecânica central:** o monstro se cola na parede. Quem olha para ele é marcado e perseguido. A marca passa para um amigo que olhe para ele (a menos de 6 m). Para se livrar, você faz um amigo olhar também.
+Um monstro se cola nas paredes. Quem olha para ele é **marcado** e perseguido, e só se livra passando a marca: o marcado leva o monstro até um amigo, e o amigo precisa olhar para ele. Por trás do monstro há um vilão com objetivo: quer 4 pessoas para um ritual, e a voz que contratou os jogadores é a dele.
 
-**Pilares [DECIDIDO]** (do bloco de notas do Codex):
-1. Empatia com os personagens (o mais importante): mostrar a vida boa antes e a queda depois.
-2. Empatia com o ambiente: o jogador sempre sabe onde está.
-3. Vilão com objetivo: nada de matar por nada; provoca com a vida dos jogadores ("já estão mortos por dentro"); odiável e imprevisível.
-4. Áudio em picos espaçados e aleatórios, nunca contínuo.
-5. Ritmo: mais tensão = mais lento e mais detalhe; o clímax quebra o padrão.
-6. Imersão sensorial: narrar escuridão, cheiro de mofo.
-7. Pareidolia: não descrever tudo; deixar a dúvida trabalhar.
-8. Impacto psicológico e final forte (nada de "foi fácil").
-9. Técnico: FPS fluido; puzzles com solução e sem poços de bug que prendam o jogador.
-10. Cutscenes: vídeos de IA feitos fora do jogo.
+O jogo é sobre quatro homens arruinados que aceitaram dinheiro fácil, e sobre o que o vilão faz com isso. O susto é o meio; o peso emocional é o centro.
 
----
+## 2. Pilares [DECIDIDO]
 
-## 2. Estado atual (versão 0.8.6 na `main`)
+1. **Empatia com os personagens** (o mais importante): mostrar a vida boa antes e a queda depois, para o jogador entender por que cada um está ali.
+2. **Empatia com o ambiente:** o jogador sempre sabe onde está.
+3. **Vilão com objetivo:** nada de matar por nada. Ele provoca citando a vida dos jogadores ("já estão mortos por dentro"). Odiável e imprevisível.
+4. **Áudio em picos:** barulhos aleatórios e espaçados (copo caindo, porta batendo), nunca o tempo todo.
+5. **Ritmo e cadência:** mais tensão = mais lento e mais detalhe. O clímax quebra o padrão. Sem pressa para chegar nele.
+6. **Imersão sensorial:** narrar escuridão e cheiro de mofo para o jogador lembrar de coisas reais.
+7. **Pareidolia:** não descrever tudo; a dúvida faz o trabalho.
+8. **Impacto psicológico e final forte:** o jogador não pode achar que foi fácil.
+9. **Técnico:** FPS fluido; tarefas e puzzles sempre com solução, sem poços de bug.
+10. **Cutscenes:** vídeos feitos com IA fora do jogo.
 
-| Área | Estado |
-|---|---|
-| Prédio | 6 andares gerados por `tools/make_floors.gd`; elevador de carga e escada lacrada no mesmo lugar em todos; pé-direito 2,7 m (PR #3). |
-| Mecânicas | Fusíveis, armários (23), luz roxa (Q), garrafa (G), frestas e buracos, barulho atrai o monstro, rato + cama elétrica, "monstro fica bravo" (rage), portas com E, elevador real de 10 s, F9 pula andar (teste). |
-| Monstro | Gruda na parede, marca, passa a marca; rig 3D por código; velocidade teto 5,1 contra 5,6 do sprint (regra [DECIDIDO]). |
-| Co-op | Anfitrião + clientes por IP. Portão só abre com 4 ou mais. Tarefas em equipe nos andares 4 a 6 (PR #5): bombas (4º), escada (5º), relés (6º). |
-| Vilão | PR #7: duas fases. Pacto ao fim do 3º andar; monstro possuído do 4º ao 6º (`possessed_test.gd`). |
-| Narrativa | `lore.gd` com 13 bilhetes e pichações que ainda citam a síndica Celina. PR #6 reescreve sem a síndica (não mesclado). 3 finais: win, bad, lose. |
-| Cutscenes | Texto sobre tela preta, puláveis. Vídeos de IA ainda não existem. |
-| Arte | Texturas fotográficas (Biblioteca 3D, ambientCG CC0), modelos da Biblioteca 3D e Hyper3D, monstro por código. Menu com foto da rua. |
-| Áudio | Tudo gerado por código em `sfx.gd`; sem vozes. |
-| Testes | 9 testes do repositório passam; bots (PR #8) jogam partidas de 1 a 4 jogadores. |
+## 3. História
 
-### Achados do teste com bots (PR #8, base PR #7)
-Passou: 4 bots do 4º ao 6º andar (final bom), final ruim, final de derrota, pacto em todas as rodadas, partidas inteiras com 2 e 3 jogadores até o 6º andar. Sem erro de script nem trava real nos logs.
+### 3.1 Premissa [DECIDIDO]
+Quatro eletricistas ou quase-eletricistas, sem dinheiro e sem rumo, recebem cada um um envelope com dinheiro adiantado e um endereço, sem assinatura. Uma voz ao telefone sabe detalhes da vida de cada um. Às 23h40 chegam ao Edifício Santa Luzia para ligar a energia e consertar o elevador de carga. A porta do saguão fecha atrás deles.
 
-Problemas encontrados, do mais importante ao menos:
-1. **Vão do elevador estreito:** só passa quem entra perto do centro (z de 14,5 a 15,3). Com 4 no hall, bots se prenderam. Risco de engarrafamento na hora mais tensa. Reprodução: `tests/elevator_walk_test.gd`.
-2. **Quinas e folhas de porta abertas prendem** no corredor de 2 m (1º andar: perto de (14,0; 21,4), (41,2; 10,3) ao lado da cama elétrica, (26,1; 7,2), (40,4; 21,5)). Bots precisaram de 3 a 40 empurrões por partida.
-3. **Mortes rápidas demais:** o monstro marca a 0,7 a 3 m e pega em ~2 s (pausa do grito 1,6 s). Grupo de 4 bots (sem luz roxa nem garrafa) perdeu em 5 a 14 min.
-4. Fase 2 sozinho (modo teste): 9 min para 2 de 3 etapas das bombas, 31 capturas. Com 4 jogadores fica mais leve.
-5. **Não coberto:** relés com 1 a 3 jogadores e escada com 1 jogador (limite do bot; o jogo exige 4); grupo de 4 com um rato nos relés (trava de 15 s).
-6. **FPS real não medido** (teste headless acelerado 6x; ≈42 ms/quadro não vale).
-7. Bot não usa luz roxa, garrafa nem frestas, e lê o código dos relés direto (não o quadro de avisos).
-8. Erros de motor nos testes: `look_at()` com origem e alvo iguais em `monster.gd` (linhas 405 e 464) e RPC para peer inexistente em testes de um processo.
+### 3.2 O prédio e o vilão
+- **Decidido pelo Codex:** o vilão quer mais pessoas para sacrificar num ritual. Em certo ponto toma algo ou fecha um pacto com um demônio, fica possuído e persegue ainda mais. O contratante é a voz ao telefone, que é o próprio vilão (opção B). A síndica Celina foi descartada.
+- **Proposta do Claude, em revisão [PROPOSTA]:** o vilão é **Otávio**, ex-zelador do prédio, cultista, trancado no quartinho atrás do elevador (emparedado). Hoje é chamado de "o Inquilino". O ritual precisa de **4 pessoas** e da energia do prédio: o circuito de fusíveis, disjuntores e relés é o altar, então os jogadores, ao ligar o prédio, ajudam o ritual sem saber. Já tentou em 1998, 2003, 2011 e 2019, sempre com 4 pessoas, nunca completou. "Ele só quer ser visto" é a mentira que ele conta.
+- **Em aberto:** o demônio (nome e aparência) e o que Otávio queria recuperar (família, prédio?). Ver seção 15.
 
----
+### 3.3 As duas fases do vilão
+- **Fase 1, andares 1 a 3:** a voz é calma, quase amigável ("fiquem, eu pago mais"). O monstro é o servo dele: gruda na parede, marca, passa a marca. [PROPOSTA]
+- **O pacto, no fim do 3º andar:** com os 3 fusíveis-mestres ligados, a parede nova cede e o circuito do ritual fecha. Cena curta e só por som e pareidolia: luzes caem, o elevador sobe sozinho, a voz muda. [PROPOSTA]
+- **Fase 2, andares 4 a 6:** possuído, ele mesmo vira o caçador. Mais rápido e agressivo, mas sempre abaixo do sprint do jogador (teto 5,1 contra 5,6 m/s [DECIDIDO]). Espera menos depois do grito, perde o rastro mais devagar, ouve de mais longe. Provocações pessoais, com o nome do marcado. Voz grave, respiração dupla, olhos vermelhos. [PROPOSTA]
 
-## 3. Tudo que o jogo deve ter (lista completa)
+### 3.4 Como a história é contada
+- **Cutscenes de vídeo** (abertura de cada personagem, pacto, subidas e finais).
+- **Bilhetes** (13 no código atual): lidos com E, na ordem em que cada jogador os encontra. Cada um descobre o mistério em sequência.
+- **Pichações** em vermelho escuro (8 a 10 por andar) com pistas e arrepios.
+- **Voz do vilão** por telefones, rádios e interfones, em picos.
+- **Objetos de "vida antes"** de cada personagem espalhados pelo prédio. [EM ABERTO como será]
 
-### 3.1 Núcleo de jogo
-- [x] Primeira pessoa, lanterna, agachar, correr com estamina.
-- [x] Marca, passagem da marca, luz roxa, garrafa, armários, frestas, rato e cama elétrica.
-- [x] Fusíveis (andar 1) e tarefas por andar (disjuntores, bombas, escada, relés).
-- [x] Elevador real com viagem de 10 s.
-- [x] Dificuldade crescente por andar e rage por item achado.
-- [ ] Os 4 personagens jogáveis com escolha no menu (Everaldo, Rodrigo, Cláudio, Wilson).
-- [ ] Papel de cada personagem nas tarefas (proposta: quadros de força, bombas, escada, vigia).
-- [ ] Final forte (hoje há 3 finais sem o "impacto" pedido).
-- [ ] Diretor de ritmo (calma, tensão, pico por andar).
+## 4. Os quatro protagonistas
 
-### 3.2 Vilão e narrativa
-- [x] Vilão em duas fases no código (PR #7).
-- [ ] Voz do vilão ao telefone, rádios e interfones, em picos, citando a vida do jogador.
-- [ ] Reescrever bilhetes, pichações e finais sem a síndica (PR #6 é o ponto de partida).
-- [ ] "Vida boa antes" dentro do jogo: objetos e lembranças por personagem.
-- [ ] Demônio (nome e aparência) e o que Otávio queria recuperar: **[EM ABERTO]**.
+Cada jogador escolhe um personagem. Máximo de 4. Voz masculina, gravada pelo Codex. Idades e rostos não foram definidos [EM ABERTO]. Os nomes e as histórias dos dois últimos foram propostos pelo Claude e aprovados pelo Codex, mas continuam revisáveis.
 
-### 3.3 Cutscenes
-- [ ] 4 cutscenes de abertura (1 por personagem, 40 s, narração em 1ª pessoa, voz do Codex).
-- [ ] Cena do pacto, subidas do elevador e finais.
-- [ ] Ferramentas grátis para gerar vídeo e voz: **[EM ABERTO]** (a combinação sugerida foi recusada "por enquanto").
+| Personagem | Vida antes | A queda | Por que aceita |
+|---|---|---|---|
+| **Everaldo**, eletricista viúvo [DECIDIDO, bloco] | Passou em concurso, casa, esposa (Marta), 2 filhos, cachorro (Thor), churrasco de domingo | Marta adoece e morre; ele bebe; filhos vão morar com a avó; o cachorro para de comer e morre | Só tem dívida; o envelope paga adiantado |
+| **Rodrigo**, ex-rico [DECIDIDO, bloco] | Festas, bebida, "amigos" | Assina um papel sem ler e perde casa, carro e amigos; vira ajudante de pedreiro, encanador e eletricista em bicos | Dinheiro vivo adiantado |
+| **Cláudio**, pedreiro-marreteiro [PROPOSTA] | Trabalha com o irmão e sócio, Ademir | O irmão morre na queda de uma laje; Cláudio fica com a culpa e as dívidas | Dívidas |
+| **Wilson**, ex-vigilante noturno [PROPOSTA] | Emprego estável; mãe, Dona Ilda | Demitido após um "alarme falso"; mãe doente sem remédio | Remédio da mãe |
 
-### 3.4 Arte e modelos 3D
-- [x] Texturas e modelos básicos; monstro por código; eletricista 3D (Hyper3D).
-- [ ] Modelos dos 4 personagens (ou variação do eletricista).
-- [ ] Monstro fase 1 e variante possuída (olhos vermelhos, rosto deformado) em modelo final.
-- [ ] Demônio (aparência em aberto).
-- [ ] Objetos de "vida antes" (foto de família, coleira, garrafa, marreta, crachá).
-- [ ] Lista de arquivos novos em `assets/modelos/` com créditos em `CREDITOS.md`.
+**Papel de cada um nas tarefas em equipe** [PROPOSTA]: Everaldo nos quadros de força e relés; Rodrigo na casa de bombas; Cláudio na escada lacrada (pé de cabra e marretas); Wilson como vigia que ouve o monstro. O jogo hoje não prende ninguém a um papel; isso é decisão futura.
 
-### 3.5 Áudio
-- [x] Sons por código: eco, rangidos, gotas, coração, perseguição, abafado no armário.
-- [ ] Mapa de picos por andar (quantos e a cada quanto tempo): **[EM ABERTO]**.
-- [ ] Vozes: narração das 4 aberturas e falas do vilão (fase 1 humana e calma; fase 2 grave, respiração dupla).
-- [ ] Sons finais no lugar dos gerados, onde valer a pena.
+## 5. Abertura: 4 cutscenes de 40 s [DECIDIDO + PROPOSTA]
 
-### 3.6 Técnico, testes e QA
-- [x] Modo leve em placas simples.
-- [x] Testes automáticos e bots.
-- [ ] Corrigir os achados do teste com bots (seção 2).
-- [ ] Medir FPS real por andar, com janela.
-- [ ] Teste com 4 jogadores humanos reais.
-- [ ] Internet fora da rede local (hoje exige liberar porta; noray planejado).
+- Uma por personagem, narrada em primeira pessoa, em português, voz masculina gravada pelo Codex. **Todas com 40 s.** O jogador entra no jogo quando a sua termina. Todas acabam na fachada do prédio às 23h40.
+- Estilo [PROPOSTA]: câmera na altura dos olhos, levemente trêmula, cores dessaturadas, grão de filme, rostos nunca inteiros, 5 planos de 8 s, um pico de áudio perto do fim e uma pareidolia (rosto sugerido numa mancha) por 1 a 2 s.
+- Roteiros e prompts propostos estão em `docs/biblia/secundario-abertura-4-personagens.md` (PR #4). Eles mostram a vida boa, a queda e o envelope.
+- Ferramentas grátis de vídeo e voz: **[EM ABERTO]**. A combinação sugerida (Veo 3 + Hailuo + Speechma + DaVinci) não foi aprovada.
 
----
+## 6. O percurso, do início ao fim
 
-## 4. Roadmap em etapas
+A estrutura abaixo é o que o código e a bíblia já definem. O prédio tem lógica de prédio: elevador de carga e escada lacrada ficam no mesmo lugar em todos os andares, com corredores em volta para dar a volta fugindo. Pé-direito 2,7 m. Detalhes de ambientação de cada andar além do que está no código são **[SUGESTÃO NOVA]** (seção 14).
 
-Cada etapa tem objetivo, tarefas, critério de pronto e dependências. A ordem segue `docs/plano.md`, ajustada pelo teste com bots.
+### Antes do prédio
+Abertura (seção 5) → fachada às 23h40 → ordem de serviço → porta do saguão fecha.
 
-### Etapa 0: organizar o repositório (sem código novo)
-- **Objetivo:** ter uma base única e sem PRs soltos.
-- **Tarefas:** decidir a ordem de mesclagem dos PRs #1 a #8 (a bíblia vem no #4, o vilão no #7, o texto no #6, bots no #8); resolver conflitos; atualizar README e versão.
-- **Pronto quando:** `main` contém bíblia, vilão em duas fases, bilhetes novos e os testes dos bots; todos os testes passam.
-- **Depende de:** revisão do Codex.
+### 1º andar — saguão e moradias (fase 1) [CÓDIGO]
+- **Lugar:** saguão, 8 apartamentos (sala + quarto) e 8 quitinetes; paredes cremes com barra verde, piso de cerâmica; portaria de granilite.
+- **Objetivo:** achar **5 fusíveis**, sorteados entre 16 armários elétricos a cada partida, e ligar o elevador.
+- **Ensina:** lanterna, armário, luz roxa, marca, passar a marca, portas, frestas.
+- **Ritmo:** é o mais calmo; primeira aparição do monstro só depois de explorar.
+- **Subida:** com todos dentro e ninguém marcado, o elevador fecha e sobe por ~10 s.
 
-### Etapa 1: decidir o que está em aberto (sem código)
-- **Objetivo:** fechar as perguntas da seção 9 que travam as etapas seguintes.
-- **Tarefas:** final forte; demônio e motivo de Otávio; pacto e ritual de 4; nomes e histórias dos 4; quantidade de picos e falas; 4 ou 6 jogadores; ferramentas de vídeo. Registrar cada resposta em `docs/biblia/decisoes.md`.
-- **Pronto quando:** `perguntas-abertas.md` só tem o que é mesmo futuro.
-- **Depende de:** Codex.
+### 2º andar — administração (fase 1) [CÓDIGO]
+- **Lugar:** escritório da administração: salão com mesas, sala de reunião, arquivo, copa, almoxarifado, quadro de força; reboco com barra de concreto e granilite.
+- **Objetivo:** **4 disjuntores** no quadro de força.
+- **Narrativa:** onde caem os documentos (planta, lista de eletricistas, cartão de ponto).
 
-### Etapa 2: jogabilidade sem poços de bug (prioridade por causa dos bots)
-- **Objetivo:** ninguém fica preso, e a morte não vem rápido demais.
-- **Tarefas:**
-  1. Alargar o vão do elevador (ou suavizar a colisão do batente) e repetir `elevator_walk_test.gd`.
-  2. Revisar quinas e portas abertas nos pontos listados; corrigir colisões ou posições.
-  3. Corrigir os dois `look_at()` de `monster.gd` (origem = alvo).
-  4. Rebalancear a marca (distância mínima e tempo entre marca e captura) sem passar do sprint; o balanceamento deve ser discutido antes porque muda a mecânica (regra: registrar em `decisoes.md`).
-  5. Mais bots: usar luz roxa, garrafa e frestas; ler o quadro de avisos.
-  6. Cobrir relés com um rato no grupo.
-- **Pronto quando:** 4 bots completam as partidas sem empurrão forçado; tempo médio de sobrevivência fica numa faixa combinada; testes passam.
-- **Depende de:** Etapa 0.
+### 3º andar — o pacto (fim da fase 1) [PROPOSTA no desenho; ver nota]
+- **Objetivo:** **3 fusíveis-mestres**. O código atual coloca os 3 fusíveis-mestres no "último andar"; a bíblia reposiciona o pacto no fim do 3º andar. Como o prédio tem 6 andares, a ligação exata entre essas estruturas é uma decisão de produção [EM ABERTO: quais andares têm quais tarefas].
+- **Evento:** a parede nova atrás do elevador cede e acontece o pacto (seção 3.3).
 
-### Etapa 3: enredo no código (`lore.gd`)
-- **Objetivo:** história consistente com a lore nova.
-- **Tarefas:** reescrever bilhetes, pichações, ordem de serviço e finais sem a síndica; ligar cada personagem a objetos do andar; cena do pacto.
-- **Pronto quando:** nenhuma menção à Celina no jogo; todos os textos revisados pelo Codex.
-- **Depende de:** Etapa 1 (itens 2 e 3 da seção 9).
+### 4º andar — casa de bombas (fase 2, possuído) [CÓDIGO]
+- **Tarefa em equipe:** pelo menos 3 jogadores segurando ao mesmo tempo. Um lê o manômetro (só ele vê o número), um bombeia, um purga; o quarto vigia. Manter a pressão na faixa certa (55 a 65) por 12 s fecha uma etapa.
+- Em 4 jogadores, as quatro funções são cobertas; com menos gente, a estação solta vale por 15 s.
 
-### Etapa 4: personagens e escolha no menu
-- **Objetivo:** 4 jogadores, 4 personagens.
-- **Tarefas:** tela de escolha; papéis nas tarefas; variações do rig; sincronização na rede; tratar escolha repetida.
-- **Pronto quando:** 4 clientes escolhem personagens diferentes e a partida começa; teste de rede cobre isso.
-- **Depende de:** Etapa 1 (nomes e histórias).
+### 5º andar — escada lacrada (fase 2) [CÓDIGO]
+- **Tarefa:** um segura o pé de cabra e dois marretam alternados (A, B, A, B), 6 marretadas certas por fileira de tijolos.
+- **Atmosfera:** os tijolos estão quentes e, do outro lado, ouve-se uma respiração (texto já no código).
 
-### Etapa 5: vilão com voz e provocações
-- **Objetivo:** vilão odiável e imprevisível.
-- **Tarefas:** sistema de falas por telefone, rádio e interfone, com limite de falas por andar; frases que citam a vida de cada personagem; voz mais grave na fase 2; variante visual possuída.
-- **Pronto quando:** cada andar tem o número combinado de falas, nunca seguidas; teste verifica o intervalo mínimo.
-- **Depende de:** Etapas 3 e 4; gravação de voz.
+### 6º andar — sala de relés, cobertura (fase 2, clímax) [CÓDIGO]
+- **Lugar:** cobertura, salão de festas, casa de máquinas e depósito; papel de parede com barra vinho e taco.
+- **Tarefa:** cada um cuida de um painel, alguém lê o código no quadro de avisos e os quatro seguram juntos. Com um rato (jogador capturado), vale a trava de 15 s.
+- **Clímax:** o monstro está no ponto mais furioso; o elevador de saída fica estreito e com o grupo todo. Daí vêm os finais.
 
-### Etapa 6: ritmo e áudio
-- **Objetivo:** picos, não ruído contínuo.
-- **Tarefas:** diretor de ritmo (calma, tensão crescente, pico); revisar `sfx.gd` contra o pilar; lista de picos por andar.
-- **Pronto quando:** log de uma partida mostra picos espaçados e aleatórios; Codex aprova numa partida jogada.
-- **Depende de:** Etapa 1 (item de picos).
+## 7. Sistemas e mecânicas [CÓDIGO, salvo indicação]
 
-### Etapa 7: final forte
-- **Objetivo:** um final que não pareça fácil.
-- **Tarefas:** desenhar o final (ainda em aberto); ajustar `END_*` e `ENDING_LINES`; cena final; testar os três caminhos (win/bad/lose) com bots.
-- **Pronto quando:** Codex aprova o roteiro e os bots chegam a cada final.
-- **Depende de:** Etapas 1, 3 e 5.
+### 7.1 Movimento e itens
+- Primeira pessoa; lanterna (F); agachar (Ctrl ou C); correr (Shift) com estamina; balanço de câmera.
+- **Armários** (23): mire e E. Escondido, o monstro não pega e desiste em 2 s. Se ele vir você entrar, abre e puxa.
+- **Frestas** (de lado) e **buracos** (agachado): só jogadores passam; o monstro dá a volta.
+- **Garrafa** (G): quebra e atrai o monstro para investigar.
+- **Luz roxa** (Q ou botão direito): atordoa o monstro por ~3 s; gasta carga e recarrega.
+- **Portas** (E): abrem para dentro; o monstro abre as portas no caminho.
+- **Bilhetes e pichações:** leitura com E.
+- **Configurações** (Esc): teclas, sensibilidade, FOV, correr e agachar segurando ou apertando uma vez; "Pular cenas".
 
-### Etapa 8: cutscenes de vídeo
-- **Objetivo:** 4 aberturas de 40 s mais pacto e finais.
-- **Tarefas:** escolher ferramentas grátis; gravar narrações (Codex); gerar vídeos; encaixar em `cutscene.gd` mantendo o "pular cenas"; todas terminam na fachada às 23h40.
-- **Pronto quando:** cada jogador vê só a sua cena e entra ao fim dela; vídeo não trava o jogo em placas simples.
-- **Depende de:** Etapa 1 (ferramentas), Etapa 4.
+### 7.2 A marca (sistema central)
+- O monstro aparece grudado na parede. Quem o olha é marcado; ele grita, espera 1,6 s e corre (começa em 3,4 m/s e acelera até 4,6 m/s; sprint do jogador 5,6; andando 3,0).
+- Passar a marca: o marcado leva o monstro até um amigo, e o amigo olha para ele a menos de 6 m. Quem passou não recebe de volta por 30 s.
+- Despistar: o monstro persegue só enquanto vê; vai ao último ponto, procura e desiste (3,5 s sem ver o marcado = desiste e fica um tempo sem marcar).
+- Captura: segura a pessoa ~4 s com a câmera saindo do corpo.
 
-### Etapa 9: arte e modelos finais
-- **Objetivo:** trocar protótipo por modelo final onde importa.
-- **Tarefas:** monstro e possuído; 4 personagens; objetos de "vida antes"; créditos; limite de custo por modelo (FPS).
-- **Pronto quando:** modelos carregam sem queda de FPS acima do limite da Etapa 10.
-- **Depende de:** Etapas 3 e 4.
+### 7.3 Rato, cama elétrica e perda do grupo
+- Quem é pego vira **rato** (pequeno, rápido, ignorado pelo monstro).
+- Um amigo pega o rato no colo (E), leva até a **cama elétrica** do andar (uma por andar) e liga: em 7 s a pessoa volta, mas o choque faz barulho e chama o monstro.
+- Todos viram rato = o grupo perde. A 4ª captura também faz o grupo perder. O anfitrião aperta R para recomeçar.
 
-### Etapa 10: desempenho, rede e QA final
-- **Objetivo:** FPS fluido e partidas estáveis.
-- **Tarefas:** medir FPS real por andar (com janela), incluindo modo leve; resolver acesso pela internet (noray); teste com 4 humanos; rodar toda a suíte e os bots com 1 a 4 jogadores; lista de verificação de lançamento.
-- **Pronto quando:** meta de FPS combinada atingida em hardware fraco e forte; 3 partidas completas sem trava.
-- **Depende de:** todas as anteriores (pode começar antes, em paralelo).
+### 7.4 O monstro fica bravo (rage)
+- Cada item achado aumenta a raiva: mais rápido, grito, luzes apagando. Nos andares de cima, anda e corre um pouco mais rápido e perde o rastro mais devagar.
+- Fase 2 soma o estado possuído (seção 3.3).
 
----
+### 7.5 Elevador
+- Cabine real atrás das portas, com botão e indicador de andar. Sem energia, as portas só fecham com a cabine vazia.
+- Ao apertar: portas fecham, a cabine treme por ~10 s e abre no andar de cima, sem tela preta. Todos precisam estar dentro, e ninguém marcado, para subir.
+- Som de "ding" quando abre.
 
-## 5. Marcos
-1. **M1 Base limpa:** Etapas 0 e 1.
-2. **M2 Jogo justo:** Etapa 2.
-3. **M3 História completa em texto:** Etapas 3, 4, 7.
-4. **M4 Voz e ritmo:** Etapas 5 e 6.
-5. **M5 Pacote final:** Etapas 8, 9, 10.
+### 7.6 Luzes e energia
+- Prédio bem escuro; a lanterna é a luz principal. Lâmpadas piscam, algumas queimadas, e **enlouquecem quando o monstro está perto**.
+- Missão do andar completa: as luzes do andar acendem e o monstro some até o próximo andar.
 
-## 6. Critérios de qualidade (valem em toda etapa)
-- Toda mudança de mecânica é registrada em `docs/biblia/decisoes.md`.
-- Nada de inventar o que está em aberto; perguntar.
-- Monstro nunca passa do sprint do jogador.
-- Cada tarefa tem solução e teste que prove que ninguém fica preso.
-- Rodar só o teste da área afetada; a suíte completa antes de mesclar.
+### 7.7 Tarefas em equipe (seção 6, andares 4 a 6) e relés
+Descritas nos andares. O host decide o estado; os demais enviam "apertei" e "soltei".
 
-## 7. Riscos
-| Risco | Efeito | Mitigação |
+### 7.8 Multiplayer
+- Um hospeda e até 4 jogam por IP (porta 7777). O portão só abre com 4 ou mais jogadores (**modo teste** permite jogar sozinho). Número de jogadores: o README ainda cita 4 a 6; a bíblia decide máximo 4 [EM ABERTO a confirmação, seção 15].
+
+## 8. Narrativa em jogo: bilhetes, pichações e vozes
+
+### 8.1 Bilhetes
+Existem 13 bilhetes. O texto novo (PR #6, sem síndica) cobre, na ordem que o jogador encontra: ordem de serviço, aviso aos condôminos, recibo do apartamento 000, diário de uma criança, planta com o quartinho riscado, lista de eletricistas (1998, 2003, 2011, 2019: 4 pessoas cada), carta do zelador, cartão de ponto, recorte de jornal de 1998, bilhete na caixa de fusíveis, "sobre a escada", página arrancada do caderno de Otávio e a fita da secretária eletrônica com o nome de um jogador. A reescrita completa e a revisão de tom ainda dependem do Codex [EM ABERTO: textos finais]. Quando o jogador lê tudo: "Agora você sabe o que ele quer: ser visto."
+
+### 8.2 Pichações
+8 a 10 por andar, em vermelho escuro, por exemplo "ELE SÓ QUER SER VISTO", "000", "OTÁVIO ESTÁ AQUI", "O ELEVADOR SÓ SOBE", "4 PONTOS, 4 PESSOAS", "QUEM OLHA FICA". Cada andar tem as suas e elas avançam a revelação.
+
+### 8.3 Vozes do vilão [PROPOSTA]
+Telefones, rádios e interfones do prédio, em **picos**, nunca contínuas. Fase 1: calma, humana. Fase 2: grave, com a voz do demônio misturada, falando o nome do marcado e usando a vida de cada personagem. **Quantas falas por andar e com qual intervalo: [EM ABERTO].**
+
+### 8.4 "Vida boa antes" dentro do jogo
+A bíblia pede mostrar a vida antes e a queda. Como isso aparece no prédio é **[EM ABERTO]**. Ideias na seção 14.
+
+## 9. Os três finais
+
+Estado atual no código [CÓDIGO]; **o final forte pedido pelo Codex ainda não foi desenhado [EM ABERTO]**.
+
+| Final | Como acontece | Texto atual |
 |---|---|---|
-| PRs soltos e conflitos | Retrabalho | Etapa 0 primeiro |
-| Morte rápida e travas | Jogador abandona | Etapa 2 antes de conteúdo |
-| FPS em placas simples | Jogo injogável para alguns | Medição real e modo leve (Etapa 10) |
-| Depender de gravação e vídeo externos | Atraso | Texto sobre preto como alternativa já existe |
-| Decisões em aberto | Etapas paradas | Etapa 1 cedo |
+| **Bom (win)** | Os relés fecham e todos saem pelo elevador sem ninguém marcado | "MUDANÇA CANCELADA. O elevador desceu até a rua e o Inquilino ficou preso. Por enquanto." |
+| **Ruim (bad)** | Alguém entra no elevador marcado | "Alguém entrou no elevador marcado. Ele saiu junto com vocês." |
+| **Derrota (lose)** | O grupo perde (4ª captura ou todos viram rato) | "O INQUILINO ALUGOU TODOS VOCÊS." |
 
----
+Direção [PROPOSTA]: com o vilão novo, escapar significa **recusar o sacrifício** (não ficar no prédio). Os 3 finais podem continuar, mas precisam de peso emocional ligado aos 4 personagens (por exemplo, o que cada um volta a ter ou perde). Isso depende da pergunta 1 da seção 15.
 
-## 8. [SUGESTÕES NOVAS] (separadas do que já foi decidido)
+## 10. Direção de arte
 
-Nada abaixo está aprovado. O Codex escolhe o que entra.
+- **Estilo:** terror realista de prédio decrépito; escuro, neblina com feixe de luz, paredes manchadas, granulado de filme e vinheta mais fortes com o perigo, poeira no ar.
+- **Texturas:** fotográficas (ambientCG CC0 e imagens próprias): 1º andar creme com barra verde e cerâmica; 2º reboco com barra de concreto e granilite; último papel de parede com barra vinho e taco. Shader leve de parede.
+- **Detalhes do prédio:** rodapé, sanca, vigas, canos, fiação, extintores, janelas tapadas com tábuas, teias, cortinas rasgadas, quadros tortos.
+- **Janelas:** o bairro à noite (ruas, postes, carros, casas, prédios com janelas acesas, neblina).
+- **Monstro:** pálido e magro, braços e dedos longos, olhos que brilham, boca com dentes; animações de andar, correr curvado, grudar de lado na parede, gritar e cobrir o rosto atordoado. No susto, o rosto aparece em 3D na frente da câmera. Modelo final (Hyper3D ou Blender) é opcional. Variante possuída: olhos vermelhos, rosto mais deformado [PROPOSTA].
+- **Jogadores:** eletricistas em 3D (capacete amarelo, macacão colorido, animações de andar, correr, agachar e morrer). Rostos e roupas dos 4 personagens: [EM ABERTO].
+- **Modelos:** Biblioteca 3D e Hyper3D (cama elétrica, quadro de fusíveis, TV, rádio, telefone, cômoda, armário de aço etc.). Créditos em `CREDITOS.md`.
 
-1. **Tutorial curto no 1º andar:** a primeira marca é ensinada pelo próprio jogo (um aviso na parede), para o jogador entender que precisa passar a marca. Baixo custo.
-2. **Aviso antes da marca:** um segundo de sinal (som baixo, luz piscando) antes do grito, para reduzir morte "injusta" sem tirar o susto. Responde ao achado 3 dos bots.
-3. **Marca com distância mínima:** o monstro não marca a menos de 2 m logo depois de aparecer; dá tempo de reagir.
-4. **Elevador sem engarrafamento:** vão mais largo ou entrada em fila automática; cabine com marcas no chão para onde ficar.
-5. **Ponto de reencontro por andar:** uma luz fixa e segura (sem o monstro) onde o grupo se reúne, e o rato pode ser levado.
-6. **Dificuldade ajustável:** três níveis (tempo de pausa do grito, velocidade, número de ratos) escolhidos pelo anfitrião.
-7. **Voz de proximidade (opcional):** o jogador ouve o vilão mais forte quando está só; reforça a solidão. Combina com o pilar de empatia.
-8. **Diário do personagem:** ao ler um bilhete, o jogador ganha uma linha na ficha do personagem ("o que o Everaldo lembra"); mostra a "vida antes" sem cutscene.
-9. **Modo espectador:** quem morre acompanha outro jogador em vez de ficar parado.
-10. **Relatório automático dos bots por commit** (CI), com tempo de sobrevivência e travas, para ver regressões.
-11. **Painel de depuração (tecla escondida):** FPS, jogadores, estado do monstro. Facilita a medição da Etapa 10.
-12. **Acessibilidade:** legendas para vozes e picos de áudio importantes, e opção de reduzir granulado e piscadas (também ajuda quem tem sensibilidade a luz).
+## 11. Áudio
 
-## 9. Perguntas em aberto (não foram inventadas)
-1. Final forte: como é, e os 3 finais (win/bad/lose) continuam? Deve combinar com o vilão novo.
-2. O pacto no fim do 3º andar e o ritual de 4 pessoas estão aprovados?
-3. Qual é o demônio (nome e aparência)? O que Otávio queria recuperar?
+- **Regra [DECIDIDO]:** picos espaçados e aleatórios, nunca contínuo.
+- **Hoje [CÓDIGO]:** tudo por código em `sfx.gd`: eco de prédio vazio, rangidos, batidas, gotas, porta batendo, sussurros; respiração do monstro (só de perto), estalos ao correr; coração que acelera com a proximidade; música de perseguição; som abafado no armário; "ding" do elevador.
+- **A fazer [PROPOSTA]:** narração das 4 aberturas (voz do Codex); falas do vilão (fase 1 humana, fase 2 grave com respiração dupla e sussurros sem ele por perto); música de perseguição mais agressiva na fase 2; trocar sons gerados por sons de verdade onde valer a pena (`assets/sons/LEIA-ME.md`).
+- **Mapa de ritmo:** quantos picos por andar e a cada quanto tempo: [EM ABERTO].
+
+## 12. Interface e progressão
+
+- **Menu** com foto da rua à noite; hospedar, entrar por IP, modo teste, engrenagem de configurações; escolha de personagem [A FAZER].
+- **HUD:** fusíveis/itens do andar, mira, estamina, barra de luz roxa, estado da marca, tarefas de equipe.
+- **Progressão:** andar a andar; cada andar tem um objetivo que, ao fechar, acende as luzes, tira o monstro de cena e libera o elevador. Dificuldade cresce por andar e por item achado; a fase 2 é mais difícil. Dificuldade escolhida pelo jogador: **[SUGESTÃO NOVA]**.
+- **Fim de partida:** final (seção 9) e reinício pelo anfitrião (R).
+
+## 13. Etapas de produção
+
+Cada etapa tem objetivo, tarefas, critério de pronto e dependências.
+
+### Etapa 0 — Organizar a base
+Mesclar na `main` os PRs abertos (bíblia, vilão em duas fases, textos novos, tarefas em equipe, bots) na ordem que o Codex aprovar. Pronto quando os testes passam na `main`.
+
+### Etapa 1 — Decidir o que está em aberto
+Responder as perguntas da seção 15 e registrar em `docs/biblia/decisoes.md`. Pronto quando só sobrar o que for futuro. Depende do Codex.
+
+### Etapa 2 — Jogo justo e sem travas
+Corrigir o que o teste com bots achou (seção 16): vão do elevador estreito, quinas e portas abertas que prendem, mortes rápidas demais (marca a 0,7 a 3 m e captura em ~2 s), erros de `look_at()`. Pronto quando 4 bots terminam partidas sem empurrão e o tempo de sobrevivência fica numa faixa combinada. Mudança de mecânica só com registro em `decisoes.md`.
+
+### Etapa 3 — Enredo final em texto
+Reescrever bilhetes, pichações, ordem de serviço, cenas e finais com a lore nova; objetos de "vida antes". Pronto quando o Codex aprova todos os textos e nenhuma menção à síndica sobra. Depende da Etapa 1.
+
+### Etapa 4 — Personagens e escolha no menu
+Tela de escolha, 4 personagens com visual próprio, papéis nas tarefas, rede. Pronto quando 4 clientes escolhem personagens diferentes e a partida começa.
+
+### Etapa 5 — Vilão com voz
+Falas por telefone, rádio e interfone, com limite por andar; frases com a vida de cada personagem; variante visual possuída. Depende das Etapas 3 e 4 e das gravações.
+
+### Etapa 6 — Ritmo e áudio
+Diretor de ritmo (calma, tensão crescente, pico); revisar `sfx.gd` contra o pilar; lista de picos por andar. Pronto quando uma partida real tem picos espaçados e o Codex aprova.
+
+### Etapa 7 — Final forte
+Desenhar, escrever e implementar o final e a cena final; testar os 3 caminhos. Depende das Etapas 1, 3 e 5.
+
+### Etapa 8 — Cutscenes de vídeo
+Escolher ferramentas grátis, gravar narrações, gerar vídeos e encaixar em `cutscene.gd`, mantendo o "pular cenas". Depende das Etapas 1 e 4.
+
+### Etapa 9 — Arte e modelos finais
+Monstro e possuído; 4 personagens; objetos de "vida antes"; créditos. Sem queda de FPS acima do limite da Etapa 10.
+
+### Etapa 10 — Desempenho, rede e QA final
+Medir FPS real com janela por andar (incluindo modo leve); jogo pela internet sem abrir porta (noray); teste com 4 humanos; suíte completa e bots com 1 a 4 jogadores. Pronto quando a meta de FPS é atingida e 3 partidas completas rodam sem trava.
+
+### Marcos
+M1 base limpa (0 e 1) · M2 jogo justo (2) · M3 história completa (3, 4, 7) · M4 voz e ritmo (5, 6) · M5 pacote final (8, 9, 10).
+
+## 14. [SUGESTÕES NOVAS] — separadas do que já está decidido
+
+Nada daqui está aprovado.
+
+**Para o jogo em si**
+1. **"Vida antes" por objetos:** cada personagem tem 2 a 3 objetos em andares diferentes (coleira do Thor, foto da Marta; taça e cartão de festa; foto do irmão e marreta; crachá de vigia e receita da mãe). O jogador toca e ouve uma linha curta em off.
+2. **Diário do personagem:** ao ler bilhetes, o jogador ganha uma linha na ficha ("o que o Everaldo lembra"). Mostra a vida antes sem cutscene.
+3. **Vilão que reage às suas escolhas:** a voz comenta se o grupo abandonou um rato, se alguém passou a marca para quem já fugiu, e assim por diante. Imprevisível sem ser aleatório demais.
+4. **Cada andar com uma "assinatura" sensorial:** cheiro de mofo no 1º, papel e toner no 2º, fumaça de vela perto do pacto, ferrugem e água nas bombas, pó de tijolo na escada, perfume velho na cobertura (descritos em texto e som, sem mostrar demais).
+5. **Aviso antes da marca:** um segundo de sinal (som baixo, luz piscando) antes do grito, para evitar morte "injusta" sem tirar o susto.
+6. **Marca com distância mínima:** sem marcar a menos de 2 m logo depois de aparecer.
+7. **Elevador sem engarrafamento:** vão mais largo e marcas no chão.
+8. **Tutorial curto no 1º andar** para ensinar passar a marca.
+9. **Ponto de reencontro por andar:** uma luz fixa e segura.
+10. **Dificuldade ajustável** (pausa do grito, velocidade, número de ratos).
+11. **Modo espectador** para quem morre.
+12. **Acessibilidade:** legendas para vozes e picos, opção de reduzir granulado e piscadas.
+13. **Ferramentas de produção:** relatório automático dos bots por commit; painel de depuração com FPS e estado do monstro.
+
+## 15. Perguntas em aberto (não foram inventadas)
+
+1. **Final forte:** como é? Os 3 finais (win/bad/lose) continuam? Deve combinar com o vilão novo (recusar ficar no prédio?).
+2. O pacto no fim do 3º andar e o ritual de 4 estão aprovados?
+3. **Demônio:** nome e aparência? O que Otávio queria recuperar?
 4. Como cada personagem mostra a "vida boa antes" dentro do jogo?
-5. Quais ferramentas grátis para os vídeos e a voz?
+5. Quais ferramentas grátis para vídeo e voz?
 6. Quantos picos de áudio por andar, em que intervalo, e quantas falas do vilão por andar?
 7. O cenário continua o Edifício Santa Luzia?
-8. Os nomes e as histórias dos 4 personagens estão bons?
-9. Número de jogadores: o README diz 4 a 6; a decisão da bíblia é máximo de 4. Qual vale?
-10. Ordem de mesclagem dos PRs #1 a #8.
-11. Meta de FPS e hardware mínimo.
-12. Versão alvo do lançamento e se haverá demo.
+8. Os nomes e as histórias dos 4 personagens estão bons? Idades e rostos?
+9. **Número de jogadores:** o README diz 4 a 6, a bíblia diz máximo 4. Qual vale?
+10. Quais tarefas ficam em quais andares (o pacto no fim do 3º versus os fusíveis-mestres no último)?
+11. Ordem de mesclagem dos PRs abertos.
+12. Meta de FPS e hardware mínimo.
+13. Versão alvo e se haverá demo.
+
+## 16. Estado atual e achados do teste com bots (resumo)
+
+- **Versão 0.8.6 na `main`.** Os PRs #1 a #8 estão abertos e a bíblia só existe no PR #4. Funcionam: prédio de 6 andares, mecânicas da seção 7, vilão em duas fases (PR #7), tarefas em equipe (PR #5), textos novos (PR #6) e bots (PR #8). Os 9 testes do repositório passam.
+- **Teste com bots:** com 4 bots, os finais bom, ruim e de derrota disparam e o pacto ocorre em todas as rodadas; partidas inteiras com 2 e 3 jogadores chegaram ao 6º andar.
+- **Problemas achados:**
+  1. Vão do elevador estreito: só passa quem entra perto do centro (z de 14,5 a 15,3); com 4 no hall, bots se prenderam.
+  2. Folhas de porta abertas e quinas prendem no corredor de 2 m (1º andar perto de (14,0; 21,4), (41,2; 10,3), (26,1; 7,2), (40,4; 21,5)).
+  3. Mortes rápidas: o monstro marca a 0,7 a 3 m e captura em ~2 s; o grupo de 4 bots perdeu em 5 a 14 min.
+  4. Fase 2 sozinho: 9 min para 2 de 3 etapas das bombas e 31 capturas.
+  5. Não coberto: relés com 1 a 3 jogadores, escada com 1 jogador, grupo de 4 com um rato nos relés.
+  6. FPS real não foi medido (teste headless acelerado 6x).
+  7. O bot não usa luz roxa, garrafa nem frestas; erros de motor em `monster.gd` (`look_at()` nas linhas 405 e 464).
